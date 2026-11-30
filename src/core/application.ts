@@ -1,9 +1,9 @@
 import { logger } from './logger';
 import { getPageContext } from './navigation';
 import {
-    createStatusIndicator,
-    removeStatusIndicator
-} from '../ui/components/status-indicator';
+    createCompanionPanel,
+    removeCompanionPanel
+} from "../ui/components/companion-panel";
 
 export class Application {
     private initialised = false;
@@ -20,7 +20,7 @@ export class Application {
 
         logger.debug("Page context:", pageContext);
 
-        createStatusIndicator();
+        createCompanionPanel();
 
         this.initialised = true;
 
@@ -34,7 +34,7 @@ export class Application {
 
         logger.info("Destroying application...");
 
-        removeStatusIndicator();
+        removeCompanionPanel();
 
         this.initialised = false;
 
