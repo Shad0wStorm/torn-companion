@@ -1,6 +1,11 @@
 import type { CompanionTool } from "../../types/tools";
-import { calculateChain } from "../../modules/calculators/chain-calculator";
-import { formatNumber, formatPercentage } from "../../utils/formatters";
+import {
+    calculateChain
+} from "../../modules/calculators/chain-calculator";
+import {
+    formatNumber,
+    formatPercentage
+} from "../../utils/formatters";
 
 export const chainTool: CompanionTool = {
     id: "chain-calculator",
@@ -12,10 +17,10 @@ export const chainTool: CompanionTool = {
     render(): HTMLElement {
         const container = document.createElement("div");
 
-        container.innerHTML =`
-            <h3> Chain Calculator</h3>
+        container.innerHTML = `
+            <h3>Chain Calculator</h3>
 
-            <label for="tc-chain-input>
+            <label for="tc-chain-input">
                 Current chain count
             </label>
 
@@ -27,7 +32,7 @@ export const chainTool: CompanionTool = {
                 step="1"
                 value="0"
             >
-            
+
             <div data-result aria-live="polite"></div>
 
             <small>
@@ -50,12 +55,12 @@ export const chainTool: CompanionTool = {
                 );
 
                 if (chain.isComplete) {
-                    result.textContent = 
-                        "Maximum chain milestone reached!"
+                    result.textContent =
+                        "Maximum chain milestone reached!";
                     return;
                 }
 
-                result.innerHTML =`
+                result.innerHTML = `
                     <p>
                         Next milestone:
                         <strong>
@@ -85,7 +90,7 @@ export const chainTool: CompanionTool = {
                 `;
             } catch {
                 result.textContent =
-                    "Enter a valid chain count."
+                    "Enter a valid chain count.";
             }
         }
 

@@ -1,0 +1,168 @@
+const STYLE_ID = "torn-companion-styles";
+
+export function injectCompanionStyles(): void {
+    if (document.getElementById(STYLE_ID)) {
+        return;
+    }
+
+    const style = document.createElement("style");
+
+    style.id = STYLE_ID;
+
+    style.textContent = `
+        #torn-companion-panel {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 340px;
+            max-width: calc(100vw - 40px);
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+            box-sizing: border-box;
+            background: #1e293b;
+            color: #ffffff;
+            padding: 16px;
+            border: 1px solid #475569;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+            z-index: 99999;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        #torn-companion-panel * {
+            box-sizing: border-box;
+        }
+
+        #torn-companion-panel [hidden] {
+            display: none !important;
+        }
+
+        #torn-companion-panel h3 {
+            color: #ffffff;
+            font-size: 16px;
+            margin: 12px 0;
+        }
+
+        #torn-companion-panel p {
+            margin: 8px 0;
+            color: #e2e8f0;
+        }
+
+        #torn-companion-panel small {
+            color: #94a3b8;
+        }
+
+        #torn-companion-panel label {
+            display: block;
+            color: #e2e8f0;
+            margin-top: 10px;
+        }
+
+        #torn-companion-panel input {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            font-size: 16px;
+            color: #ffffff;
+            background: #0f172a;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+        }
+
+        #torn-companion-panel button {
+            background: #334155;
+            color: #ffffff;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            padding: 10px;
+            min-height: 44px;
+            cursor: pointer;
+            font-size: 13px;
+            text-shadow: none;
+        }
+
+        #torn-companion-panel button:hover {
+            background: #475569;
+        }
+
+        #torn-companion-panel button:focus-visible,
+        #torn-companion-panel input:focus-visible {
+            outline: 2px solid #fbbf24;
+            outline-offset: 2px;
+        }
+
+        #torn-companion-panel .tc-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        #torn-companion-panel .tc-content {
+            border-top: 1px solid #475569;
+            margin-top: 12px;
+            padding-top: 12px;
+        }
+
+        #torn-companion-panel .tc-tool-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            text-align: left;
+            margin-top: 10px;
+            padding: 12px;
+        }
+
+        #torn-companion-panel .tc-tool-icon {
+            font-size: 24px;
+        }
+
+        #torn-companion-panel .tc-tool-details {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        #torn-companion-panel .tc-result-highlight {
+            background: #0f172a;
+            padding: 12px;
+            border-radius: 8px;
+            margin: 12px 0;
+        }
+
+        #torn-companion-panel .tc-result-highlight strong {
+            display: block;
+            font-size: 24px;
+        }
+
+        #torn-companion-panel .tc-positive {
+            color: #86efac;
+        }
+
+        #torn-companion-panel .tc-negative {
+            color: #fca5a5;
+        }
+
+        #torn-companion-panel progress {
+            width: 100%;
+            accent-color: #f59e0b;
+        }
+
+        #torn-companion-panel .tc-footer {
+            border-top: 1px solid #475569;
+            margin-top: 16px;
+            padding-top: 10px;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+    `;
+
+    document.head.appendChild(style);
+}
+
+export function removeCompanionStyles(): void {
+    document.getElementById(STYLE_ID)?.remove();
+}
