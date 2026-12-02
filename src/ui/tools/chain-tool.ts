@@ -6,6 +6,9 @@ import {
     formatNumber,
     formatPercentage
 } from "../../utils/formatters";
+import {
+    bindPersistentInputs
+} from "../components/persistent-inputs";
 
 export const chainTool: CompanionTool = {
     id: "chain-calculator",
@@ -53,6 +56,7 @@ export const chainTool: CompanionTool = {
                 const chain = calculateChain(
                     input.valueAsNumber
                 );
+                
 
                 if (chain.isComplete) {
                     result.textContent =
@@ -88,11 +92,18 @@ export const chainTool: CompanionTool = {
                         max="100"
                     ></progress>
                 `;
-            } catch {
+            } catch (error) {
+                console.error("[Chain Tool] Calculation failed:", error);
+
                 result.textContent =
                     "Enter a valid chain count.";
             }
         }
+
+        bindPersistentInputs(
+            container,
+            "chain-calculator"
+        );
 
         input.addEventListener("input", updateResult);
 

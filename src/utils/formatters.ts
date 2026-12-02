@@ -9,7 +9,7 @@ export function formatCurrency(value: number): string {
 }
 
 export function formatNumber(value: number): string {
-    return value.toLocaleString("en.US");
+    return value.toLocaleString("en-US");
 }
 
 export function formatPercentage(value: number): string {

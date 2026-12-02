@@ -8,6 +8,11 @@ import {
     removeCompanionStyles
 } from "../styles/companion-styles";
 
+import {
+    getPanelSettings,
+    savePanelSettings
+} from "../../core/storage/settings";
+
 const PANEL_ID = "torn-companion-panel";
 
 export function createCompanionPanel(): void {
@@ -53,6 +58,8 @@ export function createCompanionPanel(): void {
 
     const toolViews = new Map<string, HTMLElement>();
 
+    const settings = getPanelSettings();
+
     function createFooter(): HTMLElement {
         const footer = document.createElement("div");
 
@@ -64,6 +71,10 @@ export function createCompanionPanel(): void {
     }
 
     function showHome(): void {
+        settings.activeTool = null;
+
+        savePanelSettings(settings);
+
         content.replaceChildren();
 
         const heading = document.createElement("h3");
@@ -118,6 +129,9 @@ export function createCompanionPanel(): void {
             return;
         }
 
+        settings.activeTool = id;
+        savePanelSettings(settings);
+
         content.replaceChildren();
 
         const backButton = document.createElement("button");
@@ -140,25 +154,38 @@ export function createCompanionPanel(): void {
             createFooter()
         );
 
-        backButton.focus();
+    }
+
+    function updatePanelVisibility(): void {
+        content.hidden = settings.minimised;
+
+        toggle.textContent = settings.minimised
+            ? "Expand"
+            : "Minimise";
+        
+        toggle.setAttribute(
+            "aria-expanded",
+            String(!settings.minimised)
+        );
     }
 
     toggle.addEventListener("click", () => {
-        content.hidden = !content.hidden;
+        settings.minimised = !settings.minimised;
 
-        toggle.textContent = content.hidden
-            ? "Expand"
-            : "Minimise";
+        updatePanelVisibility();
 
-        toggle.setAttribute(
-            "aria-expanded",
-            String(!content.hidden)
-        );
+        savePanelSettings(settings);
     });
 
-    showHome();
-
     document.body.appendChild(panel);
+
+    if (settings.activeTool) {
+        showTool(settings.activeTool);
+    } else {
+        showHome();
+    }
+
+    updatePanelVisibility();
 }
 
 export function removeCompanionPanel(): void {
