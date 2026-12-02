@@ -158,6 +158,26 @@ export function injectCompanionStyles(): void {
             font-size: 11px;
             color: #94a3b8;
         }
+        
+        #torn-companion-panel .tc-full-width {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        #torn-companion-panel .tc-warning {
+            color: #fde047;
+        }
+
+        #torn-companion-panel button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #torn-companion-panel hr {
+            border: 0;
+            border-top: 1px solid #475569;
+            margin: 16px 0;
+        }
     `;
 
     document.head.appendChild(style);

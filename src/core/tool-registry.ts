@@ -1,10 +1,12 @@
 import type { CompanionTool } from "../types/tools";
 import { chainTool } from "../ui/tools/chain-tool";
 import { travelTool } from "../ui/tools/travel-tool";
+import { settingsTool } from "../ui/tools/settings-tool";
 
 const tools: CompanionTool[] = [
     chainTool,
     travelTool,
+    settingsTool,
 ];
 
 export function getTools(): readonly CompanionTool[] {

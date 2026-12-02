@@ -3,6 +3,10 @@ export interface CompanionTool {
     name: string;
     description: string;
     icon: string;
-    category: "calculator" | "tracker" | "utility";
+    category: 
+        |   "calculator" 
+        |   "tracker" 
+        |   "utility"
+        |   "settings";
     render: () => HTMLElement;
 }
