@@ -14,6 +14,20 @@ export const userscriptTransport: ApiTransport = (
     url, apiKey
 ) => {
     return new Promise((resolve, reject) => {
+        const destination = new URL(url);
+
+        if (
+            destination.origin !== "https://api.torn.com" ||
+            !destination.pathname.startsWith("/v2/") ||
+            destination.username !== "" ||
+            destination.password !== ""
+        ) {
+            reject(
+                new ApiError("Unapproved API destination.")
+            );
+            return;
+        }
+        
         GM_xmlhttpRequest({
             method: "GET",
             url,
@@ -49,7 +63,9 @@ export const userscriptTransport: ApiTransport = (
                 reject(
                     new ApiError("The API request was cancelled.")
                 );
-            }
+            },
+
+            redirect: "error",
         });
     });
 };

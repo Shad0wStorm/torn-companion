@@ -64,6 +64,27 @@ describe("Rate Limiter", () => {
         expect(limiter.tryAcquire()).toBe(false);
     });
 
+    it("uses a rolling request window", () => {
+        let now = 0;
+
+        const limiter = new RateLimiter(
+            2,
+            60_000,
+            () => now
+        );
+
+        expect(limiter.tryAcquire()).toBe(true);
+
+        now = 30_000;
+
+        expect(limiter.tryAcquire()).toBe(true);
+
+        now = 60_000;
+
+        expect(limiter.tryAcquire()).toBe(true);
+        expect(limiter.tryAcquire()).toBe(false);
+    });
+
     it("defaults to twenty requests per minute", () => {
         const limiter = new RateLimiter(
             undefined,

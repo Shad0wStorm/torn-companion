@@ -8,6 +8,46 @@ import { ApiTransport } from "../src/core/api/api-transport";
 describe("Torn API Client", () => {
     const testKey = "1234567890abcdef";
 
+    const validKeyResponse = {
+        info: {
+            selections: {
+                company: [],
+                faction: [],
+                market: [],
+                property: [],
+                torn: [],
+                user: [
+                    "basic",
+                    "bars",
+                    "cooldowns"
+                ],
+                racing: [],
+                forum: [],
+                key: ["info"]
+            },
+
+            user: {
+                faction_id: 12345,
+                company_id: 67890,
+                id: 1234567
+            },
+
+            access: {
+                level: 1,
+                type: "Custom",
+                sensitive_data: false,
+                legacy_permissions: false,
+                faction: false,
+                company: false,
+
+                log: {
+                    custom_permissions: false,
+                    available: []
+                }
+            }
+        }
+    };
+
     function createClient(
         body: unknown,
         status = 200
@@ -180,5 +220,115 @@ describe("Torn API Client", () => {
             );
 
         expect(transport).toHaveBeenCalledTimes(1);
+    });
+
+    it("successfully verifies a valid API key", async () => {
+        const { client } = createClient(
+            validKeyResponse
+        );
+
+        const result = await client.verifyKey();
+
+        expect(result).toEqual({
+            userId: 1234567,
+            accessLevel: 1,
+            accessType: "Custom",
+            selections: validKeyResponse.info.selections
+        });
+    });
+
+    it("returns the correct player ID", async () => {
+        const { client } = createClient(
+            validKeyResponse
+        );
+
+        const result = await client.verifyKey();
+
+        expect(result.userId).toBe(1234567);
+    });
+
+    it("returns available user selections", async () => {
+        const { client } = createClient(
+            validKeyResponse
+        );
+
+        const result = await client.verifyKey();
+
+        expect(result.selections.user).toEqual([
+            "basic",
+            "bars",
+            "cooldowns"
+        ]);
+    });
+
+    it("accepts empty selection arrays", async () => {
+        const { client } = createClient(
+            validKeyResponse
+        );
+
+        const result = await client.verifyKey();
+
+        expect(result.selections.faction)
+            .toEqual([]);
+    });
+
+    it("rejects missing user information", async () => {
+        const { client } = createClient({
+            info: {
+                ...validKeyResponse.info,
+                user: null
+            }
+        });
+
+        await expect(client.verifyKey())
+            .rejects.toThrow(
+                "Incomplete key information response."
+            );
+    });
+
+    it("rejects an invalid player ID type", async () => {
+        const { client } = createClient({
+            info: {
+                ...validKeyResponse.info,
+                user: {
+                    id: "1234567"
+                }
+            }
+        });
+
+        await expect(client.verifyKey())
+            .rejects.toThrow(
+                "Invalid key information."
+            );
+    });
+
+    it("rejects invalid selection values", async () => {
+        const { client } = createClient({
+            info: {
+                ...validKeyResponse.info,
+                selections: {
+                    user: [123, 456]
+                }
+            }
+        });
+
+        await expect(client.verifyKey())
+            .rejects.toThrow(
+                "Invalid API selection information."
+            );
+    });
+
+    it("rejects missing access information", async () => {
+        const { client } = createClient({
+            info: {
+                ...validKeyResponse.info,
+                access: null
+            }
+        });
+
+        await expect(client.verifyKey())
+            .rejects.toThrow(
+                "Incomplete key information response."
+            );
     });
 });

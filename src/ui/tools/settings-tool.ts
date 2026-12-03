@@ -231,10 +231,24 @@ export const settingsTool: CompanionTool = {
 
                 version.textContent = "API version: v2";
 
+                const selectionCount = Object.values(
+                    info.selections
+                ).reduce(
+                    (total, selections) =>
+                        total + selections.length,
+                    0
+                );
+
+                const permissions = document.createElement("p");
+
+                permissions.textContent =
+                    `Available selections: ${selectionCount}`;
+
                 connectionDetails.append(
                     player,
                     access,
-                    version
+                    version,
+                    permissions
                 );
 
                 message.textContent =
