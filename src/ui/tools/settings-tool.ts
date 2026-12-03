@@ -1,10 +1,7 @@
-import type {
-    CompanionTool
-} from "../../types/tools";
-
-import {
-    apiKeyService
-} from "../../core/api/credentials";
+import type { CompanionTool } from "../../types/tools";
+import { apiKeyService } from "../../core/api/credentials";
+import { tornApi } from "../../core/api/api";
+import { ApiError } from "../../core/api/api-error";
 
 export const settingsTool: CompanionTool = {
     id: "settings",
@@ -26,19 +23,6 @@ export const settingsTool: CompanionTool = {
                 aria-live="polite"
             ></div>
 
-            <label for="tc-api-key">
-                API key
-            </label>
-
-            <input
-                id="tc-api-key"
-                type="password"
-                maxlength="16"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="Enter API key"
-            >
-
             <button
                 type="button"
                 class="tc-full-width"
@@ -50,47 +34,66 @@ export const settingsTool: CompanionTool = {
             <button
                 type="button"
                 class="tc-full-width"
+                data-action="verify-key"
+            >
+                Verify connection
+            </button>
+
+            <button
+                type="button"
+                class="tc-full-width"
                 data-action="remove-key"
             >
                 Remove API key
             </button>
 
             <p data-message aria-live="polite"></p>
+            <div
+                data-connection-details
+                aria-live="polite"
+            ></div>
 
             <hr>
 
-            <h3>Privacy and Data Usage</h3>
+            <h3>API Terms of Service</h3>
+
+            <table class="tc-api-disclosure">
+                <tbody>
+                    <tr>
+                        <th scope="row">Data storage</th>
+                        <td>Local only. API responses are not persisted.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Data sharing</th>
+                        <td>Nobody. Requests are sent directly to Torn.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Purpose</th>
+                        <td>Personal gameplay information and planning tools.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Key storage</th>
+                        <td>Local userscript storage. Not shared with third parties.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Access level</th>
+                        <td>Public Access for connection verification.</td>
+                    </tr>
+                </tbody>
+            </table>
 
             <p>
-                API credentials are stored locally
-                in userscript storage.
+                All API requests are read-only and manually initiated.
             </p>
 
-            <p>
-                Torn Companion is intended to use the
-                official Torn API for read-only
-                gameplay information.
-            </p>
-
-            <p>
-                No API data is shared with
-                third-party services.
-            </p>
-
-            <p>
-                Only the minimum required API
-                permissions should be granted.
-            </p>
-
-            <small>
-                API connectivity is not yet implemented.
-            </small>
+            <a
+                href="https://staticfiles.torn.com/api.html"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                Official Torn API documentation
+            </a>
         `;
-
-        const input =
-            container.querySelector<HTMLInputElement>(
-                "#tc-api-key"
-            )!;
 
         const status =
             container.querySelector<HTMLDivElement>(
@@ -112,6 +115,18 @@ export const settingsTool: CompanionTool = {
                 '[data-action="remove-key"]'
             )!;
 
+        const verifyButton = 
+            container.querySelector<HTMLButtonElement>(
+                '[data-action="verify-key"]'
+            )!;
+
+        const connectionDetails = 
+            container.querySelector<HTMLDivElement>(
+                "[data-connection-details]"
+            )!;
+
+        let isVerifying = false;
+
         function updateStatus(): void {
             try {
                 const hasKey = apiKeyService.hasKey();
@@ -124,22 +139,34 @@ export const settingsTool: CompanionTool = {
                     ? "tc-warning"
                     : "";
 
-                removeButton.disabled = !hasKey;
+                saveButton.disabled = isVerifying;
+
+                removeButton.disabled =
+                    !hasKey || isVerifying;
+
+                verifyButton.disabled =
+                    !hasKey || isVerifying;
+
             } catch {
                 status.textContent =
                     "Credential storage unavailable.";
 
                 saveButton.disabled = true;
                 removeButton.disabled = true;
+                verifyButton.disabled = true;
             }
         }
 
         saveButton.addEventListener("click", () => {
-            const saved = apiKeyService.saveKey(
-                input.value
+            const value = window.prompt(
+                "Enter your Torn API key:"
             );
 
-            input.value = "";
+            if (value === null) {
+                return;
+            }
+
+            const saved = apiKeyService.saveKey(value);
 
             message.textContent = saved
                 ? "API key saved successfully."
@@ -149,13 +176,12 @@ export const settingsTool: CompanionTool = {
                 ? "tc-positive"
                 : "tc-negative";
 
+            connectionDetails.replaceChildren();
             updateStatus();
         });
 
         removeButton.addEventListener("click", () => {
             const removed = apiKeyService.removeKey();
-
-            input.value = "";
 
             message.textContent = removed
                 ? "API key removed."
@@ -165,7 +191,75 @@ export const settingsTool: CompanionTool = {
                 ? "tc-positive"
                 : "tc-negative";
 
+            connectionDetails.replaceChildren();
             updateStatus();
+        });
+
+        verifyButton.addEventListener("click", async () => {
+            if (isVerifying) {
+                return;
+            }
+
+            isVerifying = true;
+
+            updateStatus();
+
+            status.textContent = "Verifying connection...";
+            status.className = "tc-warning";
+
+            message.textContent = "";
+
+            connectionDetails.replaceChildren();
+
+            try {
+                const info = await tornApi.verifyKey();
+
+                status.textContent = "Connection verified";
+                status.className = "tc-positive";
+
+                const player = document.createElement("p");
+
+                player.textContent =
+                    `Player ID: ${info.userId}`;
+
+                const access = document.createElement("p");
+
+                access.textContent =
+                    `Access level: ${info.accessType}`;
+
+                const version = document.createElement("p");
+
+                version.textContent = "API version: v2";
+
+                connectionDetails.append(
+                    player,
+                    access,
+                    version
+                );
+
+                message.textContent =
+                    "Successfully connected to Torn.";
+
+                message.className = "tc-positive";
+
+            } catch (error) {
+                status.textContent = "Verification failed";
+                status.className = "tc-negative";
+
+                message.textContent =
+                    error instanceof ApiError
+                        ? error.message
+                        : "An unexpected API error occurred.";
+
+                message.className = "tc-negative";
+
+            } finally {
+                isVerifying = false;
+
+                saveButton.disabled = false;
+                removeButton.disabled = false;
+                verifyButton.disabled = false;
+            }
         });
 
         updateStatus();
