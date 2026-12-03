@@ -1,6 +1,7 @@
 import type { CompanionTool } from "../../types/tools";
 import { calculateTravelProfit } from "../../modules/calculators/travel-calculator";
 import { formatCurrency, formatPercentage } from "../../utils/formatters";
+import { bindPersistentInputs } from "../components/persistent-inputs";
 
 export const travelTool: CompanionTool = {
     id: "travel-calculator",
@@ -141,6 +142,11 @@ export const travelTool: CompanionTool = {
             }
         }
 
+        bindPersistentInputs(
+            container,
+            "travel-calculator"
+        );
+        
         container.querySelectorAll("input").forEach(input => {
             input.addEventListener("input", updateResult);
         });

@@ -12,7 +12,7 @@ export function injectCompanionStyles(): void {
     style.textContent = `
         #torn-companion-panel {
             position: fixed;
-            bottom: 20px;
+            bottom: 40px;
             right: 20px;
             width: 340px;
             max-width: calc(100vw - 40px);
@@ -157,6 +157,50 @@ export function injectCompanionStyles(): void {
             padding-top: 10px;
             font-size: 11px;
             color: #94a3b8;
+        }
+        
+        #torn-companion-panel .tc-full-width {
+            width: 100%;
+            margin-top: 8px;
+        }
+
+        #torn-companion-panel .tc-warning {
+            color: #fde047;
+        }
+
+        #torn-companion-panel button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #torn-companion-panel hr {
+            border: 0;
+            border-top: 1px solid #475569;
+            margin: 16px 0;
+        }
+
+        #torn-companion-panel .tc-api-disclosure {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            color: inherit;
+        }
+
+        #torn-companion-panel .tc-api-disclosure th,
+        #torn-companion-panel .tc-api-disclosure td {
+            padding: 8px;
+            border-bottom: 1px solid #475569;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        #torn-companion-panel .tc-api-disclosure th {
+            width: 35%;
+            font-weight: 600;
+        }
+
+        #torn-companion-panel a {
+            color: #93c5fd;
         }
     `;
 

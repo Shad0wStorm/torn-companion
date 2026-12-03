@@ -7,7 +7,11 @@ const metadata = `// ==UserScript==
 // @description  A modular companion for Torn.
 // @author       Shad0w0fFate
 // @match        https://www.torn.com/*
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_xmlhttpRequest
+// @connect      api.torn.com
 // @run-at       document-idle
 // ==/UserScript==`
 
