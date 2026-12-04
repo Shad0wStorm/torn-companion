@@ -79,6 +79,14 @@ export const settingsTool: CompanionTool = {
                         <th scope="row">Access level</th>
                         <td>Public Access for connection verification.</td>
                     </tr>
+                    <tr>
+    <th scope="row">Access level</th>
+    <td>
+        Public Access for connection verification.
+        Minimal Access or an appropriate custom
+        key for player resource information.
+    </td>
+</tr>
                 </tbody>
             </table>
 

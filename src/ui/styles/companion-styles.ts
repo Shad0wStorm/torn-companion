@@ -262,6 +262,21 @@ export function injectCompanionStyles(): void {
     margin-top: 4px;
     color: #cbd5e1;
 }
+
+#torn-companion-panel .tc-last-updated {
+    font-size: 12px;
+    color: #94a3b8;
+    margin: 12px 0;
+}
+
+#torn-companion-panel [data-dashboard-status] {
+    margin: 12px 0;
+    overflow-wrap: anywhere;
+}
+
+#torn-companion-panel [data-player-resources] {
+    margin-top: 16px;
+}
     `;
 
     document.head.appendChild(style);
