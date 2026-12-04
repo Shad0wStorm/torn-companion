@@ -12,6 +12,8 @@ import type {
 } from "../../types/torn-api";
 
 import { RateLimiter } from "./rate-limiter";
+import type { PlayerBarsSnapshot } from "../../types/torn-api";
+import { parsePlayerBars } from "./parsers/player-bars-parser";
 
 const BASE_URL = "https://api.torn.com/v2/";
 
@@ -158,4 +160,15 @@ export class TornApiClient {
             selections
         };
     }
+
+    public async getPlayerBars(): Promise<PlayerBarsSnapshot> {
+    const data = await this.request(
+        "user/bars"
+    );
+
+    return {
+        bars: parsePlayerBars(data),
+        fetchedAt: Date.now()
+    };
+}
 }

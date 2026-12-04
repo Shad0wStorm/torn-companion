@@ -331,4 +331,73 @@ describe("Torn API Client", () => {
                 "Incomplete key information response."
             );
     });
+
+    it("retrieves player resource bars", async () => {
+        const bars = {
+            energy: {
+                current: 125,
+                maximum: 150
+            },
+
+            nerve: {
+                current: 42,
+                maximum: 60
+            },
+
+            happy: {
+                current: 3850,
+                maximum: 4500
+            },
+
+            life: {
+                current: 2100,
+                maximum: 2250
+            }
+        };
+
+        const { client, transport } =
+            createClient({ bars });
+
+        const before = Date.now();
+
+        const result =
+            await client.getPlayerBars();
+
+        expect(result.bars).toEqual(bars);
+
+        expect(result.fetchedAt)
+            .toBeGreaterThanOrEqual(before);
+
+        expect(result.fetchedAt)
+            .toBeLessThanOrEqual(Date.now());
+
+        expect(transport).toHaveBeenCalledWith(
+            "https://api.torn.com/v2/user/bars",
+            testKey
+        );
+    });
+
+    it("handles insufficient bars permissions", async () => {
+        const { client } = createClient({
+            error: {
+                code: 16
+            }
+        });
+
+        await expect(client.getPlayerBars())
+            .rejects.toThrow(
+                "The API key has insufficient permissions."
+            );
+    });
+
+    it("rejects malformed player bars responses", async () => {
+        const { client } = createClient({
+            bars: {}
+        });
+
+        await expect(client.getPlayerBars())
+            .rejects.toThrow(
+                "Missing energy resource information."
+            );
+    });
 });

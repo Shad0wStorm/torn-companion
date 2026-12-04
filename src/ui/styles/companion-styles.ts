@@ -202,6 +202,66 @@ export function injectCompanionStyles(): void {
         #torn-companion-panel a {
             color: #93c5fd;
         }
+
+        #torn-companion-panel .tc-resource {
+    margin: 14px 0;
+}
+
+#torn-companion-panel .tc-resource-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+#torn-companion-panel .tc-resource-heading span {
+    font-variant-numeric: tabular-nums;
+}
+
+#torn-companion-panel .tc-resource-track {
+    height: 12px;
+    background: #0f172a;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+#torn-companion-panel .tc-resource-fill {
+    height: 100%;
+    border-radius: 6px;
+}
+
+#torn-companion-panel .tc-resource-energy {
+    background: #22c55e;
+}
+
+#torn-companion-panel .tc-resource-nerve {
+    background: #ef4444;
+}
+
+#torn-companion-panel .tc-resource-happy {
+    background: #eab308;
+}
+
+#torn-companion-panel .tc-resource-life {
+    background: #3b82f6;
+}
+
+#torn-companion-panel .tc-resource-overflow {
+    background-image: repeating-linear-gradient(
+        45deg,
+        transparent,
+        transparent 6px,
+        rgba(255, 255, 255, 0.25) 6px,
+        rgba(255, 255, 255, 0.25) 12px
+    );
+}
+
+#torn-companion-panel .tc-resource small {
+    display: block;
+    margin-top: 4px;
+    color: #cbd5e1;
+}
     `;
 
     document.head.appendChild(style);
