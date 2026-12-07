@@ -2,7 +2,7 @@ import type { StorageAdapter } from "../storage/storage-service";
 import { EventService } from "../events/event-service";
 import type { CredentialChangeEvent } from "../../types/events";
 
-const API_KEY_STORAGE = "torn-companion:api-key";
+export const API_KEY_STORAGE = "torn-companion:api-key";
 
 export function isValidApiKeyFormat(
     value: unknown
@@ -21,7 +21,7 @@ export class ApiKeyService {
 
     constructor(
         private readonly storage: StorageAdapter
-    ) {}
+    ) { }
 
     public getKey(): string | null {
         const key =
@@ -44,6 +44,25 @@ export class ApiKeyService {
         listener: (event: CredentialChangeEvent) => void
     ): () => void {
         return this.changes.subscribe(listener);
+    }
+
+    public notifyExternalChange(
+        previousValue: unknown,
+        currentValue: unknown
+    ): void {
+        const previousKey = isValidApiKeyFormat(previousValue)
+            ? previousValue
+            : null;
+
+        const currentKey = isValidApiKeyFormat(currentValue)
+            ? currentValue
+            : null;
+
+        if (previousKey === currentKey) {
+            return;
+        }
+
+        this.notifyChange("external");
     }
 
     private notifyChange(

@@ -1,9 +1,7 @@
 import { logger } from './logger';
 import { getPageContext } from './navigation';
-import {
-    createCompanionPanel,
-    removeCompanionPanel
-} from "../ui/components/companion-panel";
+import { createCompanionPanel, removeCompanionPanel } from "../ui/components/companion-panel";
+import { credentialMonitor } from './api/credentials';
 
 export class Application {
     private initialised = false;
@@ -22,6 +20,14 @@ export class Application {
 
         createCompanionPanel();
 
+        try{
+            credentialMonitor.start();
+        } catch {
+            logger.warn(
+                "External credential monitoring unavailable."
+            );
+        }
+
         this.initialised = true;
 
         logger.info("Application initialisation complete.");
@@ -34,6 +40,14 @@ export class Application {
 
         logger.info("Destroying application...");
 
+        try {
+            credentialMonitor.stop();
+        } catch {
+            logger.warn(
+                "Unable to stop credential monitoring."
+            );
+        }
+        
         removeCompanionPanel();
 
         this.initialised = false;

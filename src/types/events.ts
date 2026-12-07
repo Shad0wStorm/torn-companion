@@ -1,5 +1,10 @@
 export interface CredentialChangeEvent {
     type: "credentials-changed";
-    reason: "saved" | "removed";
+    
+    reason: 
+        | "saved" 
+        | "removed" 
+        | "external";
+
     timestamp: number;
 }
