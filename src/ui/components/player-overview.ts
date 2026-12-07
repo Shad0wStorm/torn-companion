@@ -1,0 +1,281 @@
+import { playerData } from
+    "../../core/player/player-data";
+
+import { bindPlayerState } from
+    "./player-state-binding";
+
+import { createResourceBar } from
+    "./resource-bar";
+
+import { calculateChain } from
+    "../../modules/calculators/chain-calculator";
+
+import { formatNumber } from
+    "../../utils/formatters";
+
+import { requireElement } from
+    "../../utils/dom";
+
+import type { PlayerDataState } from
+    "../../types/player-state";
+
+export function createPlayerOverview(): HTMLElement {
+    const container =
+        document.createElement("section");
+
+    container.className = "tc-player-overview";
+
+    container.innerHTML = `
+        <h3>Player Overview</h3>
+
+        <div
+            data-overview-status
+            aria-live="polite"
+        ></div>
+
+        <div data-overview-resources></div>
+
+        <div
+            class="tc-overview-chain"
+            data-overview-chain
+            hidden
+        >
+            <h4>Faction chain</h4>
+
+            <div
+                class="tc-overview-chain-value"
+                data-overview-chain-value
+            ></div>
+
+            <progress
+                data-overview-chain-progress
+                aria-label="Progress to next chain milestone"
+                max="100"
+                value="0"
+            ></progress>
+
+            <small data-overview-chain-milestone></small>
+        </div>
+
+        <p
+            class="tc-last-updated"
+            data-overview-updated
+        ></p>
+
+        <button
+            type="button"
+            class="tc-full-width"
+            data-action="refresh-overview"
+        >
+            Refresh player data
+        </button>
+    `;
+
+    const status =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-status]"
+        );
+
+    const resources =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-resources]"
+        );
+
+    const chainContainer =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-chain]"
+        );
+
+    const chainValue =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-chain-value]"
+        );
+
+    const chainProgress =
+        requireElement<HTMLProgressElement>(
+            container,
+            "[data-overview-chain-progress]"
+        );
+
+    const chainMilestone =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-chain-milestone]"
+        );
+
+    const updated =
+        requireElement<HTMLElement>(
+            container,
+            "[data-overview-updated]"
+        );
+
+    const refreshButton =
+        requireElement<HTMLButtonElement>(
+            container,
+            '[data-action="refresh-overview"]'
+        );
+
+    function renderState(
+        state: PlayerDataState
+    ): void {
+        resources.replaceChildren();
+
+        chainContainer.hidden = true;
+        chainValue.textContent = "";
+        chainMilestone.textContent = "";
+        chainProgress.value = 0;
+        chainProgress.hidden = true;
+
+        updated.textContent = "";
+
+        status.className = "";
+
+        refreshButton.disabled =
+            state.status === "loading";
+
+        refreshButton.textContent =
+            state.status === "loading"
+                ? "Loading..."
+                : "Refresh player data";
+
+        if (state.status === "idle") {
+            status.textContent =
+                "Refresh to load your player information.";
+
+            return;
+        }
+
+        if (state.status === "loading") {
+            status.textContent =
+                "Retrieving player information...";
+
+            status.className = "tc-warning";
+
+            return;
+        }
+
+        if (state.status === "error") {
+            status.textContent =
+                state.error ??
+                "Player information unavailable.";
+
+            status.className = "tc-negative";
+
+            return;
+        }
+
+        if (state.bars) {
+            const { bars } = state.bars;
+
+            resources.replaceChildren(
+                createResourceBar(
+                    "Energy",
+                    bars.energy,
+                    "energy"
+                ),
+
+                createResourceBar(
+                    "Nerve",
+                    bars.nerve,
+                    "nerve"
+                ),
+
+                createResourceBar(
+                    "Happy",
+                    bars.happy,
+                    "happy"
+                ),
+
+                createResourceBar(
+                    "Life",
+                    bars.life,
+                    "life"
+                )
+            );
+        }
+
+        if (state.chain) {
+            const { chain } = state.chain;
+
+            chainContainer.hidden = false;
+
+            chainValue.textContent =
+                `${formatNumber(chain.current)} / ${
+                    formatNumber(chain.maximum)
+                }`;
+
+            if (chain.current === 0) {
+                chainMilestone.textContent =
+                    "No current chain hits.";
+            } else if (chain.current > 100_000) {
+                chainMilestone.textContent =
+                    "Milestone calculation unavailable.";
+            } else {
+                const result =
+                    calculateChain(chain.current);
+
+                chainProgress.hidden = false;
+
+                chainProgress.value =
+                    result.progress;
+
+                chainMilestone.textContent =
+                    result.isComplete
+                        ? "Maximum chain reached."
+                        : `${formatNumber(
+                            result.hitsRemaining
+                        )} hits until next milestone`;
+            }
+        }
+
+        status.textContent =
+            state.status === "partial"
+                ? state.error ??
+                    "Some player information is unavailable."
+                : "Player information retrieved.";
+
+        status.className =
+            state.status === "partial"
+                ? "tc-warning"
+                : "tc-positive";
+
+        const timestamps = [
+            state.bars?.fetchedAt,
+            state.chain?.fetchedAt
+        ].filter(
+            (value): value is number =>
+                typeof value === "number"
+        );
+
+        if (timestamps.length > 0) {
+            const fetchedAt =
+                Math.min(...timestamps);
+
+            updated.textContent =
+                `Last updated: ${
+                    new Date(fetchedAt)
+                        .toLocaleTimeString()
+                }`;
+        }
+    }
+
+    refreshButton.addEventListener(
+        "click",
+        () => {
+            void playerData.refresh({
+                forceRefresh: true
+            });
+        }
+    );
+
+    bindPlayerState(
+        container,
+        renderState
+    );
+
+    return container;
+}

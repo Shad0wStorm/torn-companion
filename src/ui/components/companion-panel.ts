@@ -3,6 +3,8 @@ import { injectCompanionStyles, removeCompanionStyles } from "../styles/companio
 import { getPanelSettings, savePanelSettings } from "../../core/storage/settings";
 import { ToolViewCache } from "../../core/tool-view-cache";
 import { apiKeyService } from "../../core/api/credentials";
+import { createPlayerOverview } from "./player-overview";
+import { disposeComponent } from "./component-lifecycle";
 
 const PANEL_ID = "torn-companion-panel";
 
@@ -49,7 +51,8 @@ export function createCompanionPanel(): void {
         `[data-action="toggle"]`
     )!;
 
-    const toolViews = new ToolViewCache;
+    const toolViews = new ToolViewCache();
+    const playerOverview = createPlayerOverview();
 
     const settings = getPanelSettings();
 
@@ -69,6 +72,7 @@ export function createCompanionPanel(): void {
         savePanelSettings(settings);
 
         content.replaceChildren();
+        content.appendChild(playerOverview);
 
         const heading = document.createElement("h3");
         heading.textContent = "Quick Tools";
@@ -186,6 +190,8 @@ export function createCompanionPanel(): void {
     cleanupPanel = () => {
         unsubscribeCredentials();
         toolViews.clear();
+        disposeComponent(playerOverview);
+        playerOverview.remove();
     };
 
     document.body.appendChild(panel);

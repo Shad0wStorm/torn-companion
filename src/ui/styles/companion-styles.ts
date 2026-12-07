@@ -307,6 +307,69 @@ export function injectCompanionStyles(): void {
     overflow-wrap: anywhere;
 }
 
+#torn-companion-panel .tc-player-overview {
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #475569;
+}
+
+#torn-companion-panel .tc-player-overview h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+}
+
+#torn-companion-panel [data-overview-status] {
+    margin-bottom: 12px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+#torn-companion-panel [data-overview-resources] {
+    margin-top: 12px;
+}
+
+#torn-companion-panel .tc-overview-chain {
+    padding: 12px;
+    margin-top: 16px;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+}
+
+#torn-companion-panel .tc-overview-chain h4 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: #cbd5e1;
+}
+
+#torn-companion-panel .tc-overview-chain-value {
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 8px;
+}
+
+#torn-companion-panel .tc-overview-chain progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    accent-color: #a78bfa;
+    margin-bottom: 8px;
+}
+
+#torn-companion-panel .tc-overview-chain small {
+    display: block;
+    color: #cbd5e1;
+    font-size: 12px;
+}
+
+#torn-companion-panel [data-overview-updated] {
+    margin: 12px 0 4px;
+}
+
+#torn-companion-panel [data-overview-updated]:empty {
+    display: none;
+}
     `;
 
     document.head.appendChild(style);
