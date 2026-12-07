@@ -258,34 +258,67 @@ describe("Shared API requests", () => {
 
         const oldRequest = client.getPlayerBars();
 
-        const oldAssertion = expect(
-            oldRequest
-        ).rejects.toThrow(
-            "Credentials changed during the request."
+        const oldOutcome = oldRequest.then(
+            value => ({
+                status: "fulfilled" as const,
+                value
+            }),
+            error => ({
+                status: "rejected" as const,
+                error
+            })
         );
 
-        await vi.waitFor(() => {
-            expect(transport)
-                .toHaveBeenCalledTimes(1);
+        try {
+            await vi.waitFor(() => {
+                expect(transport)
+                    .toHaveBeenCalledTimes(1);
+            });
+
+            changeKey(SECOND_KEY);
+
+            const newRequest = client.getPlayerChain();
+
+            const newOutcome = newRequest.then(
+                value => ({
+                    status: "fulfilled" as const,
+                    value
+                }),
+                error => ({
+                    status: "rejected" as const,
+                    error
+                })
+            );
+
+            await vi.waitFor(() => {
+                expect(transport)
+                    .toHaveBeenCalledTimes(2);
+            });
+
+            expect(transport).toHaveBeenLastCalledWith(
+                "https://api.torn.com/v2/user/bars",
+                SECOND_KEY
+            );
+
+            expect(await newOutcome).toMatchObject({
+                status: "fulfilled",
+                value: {
+                    chain: {
+                        current: 87
+                    }
+                }
+            });
+        } finally {
+            resolveOldResponse(createResponse());
+        }
+
+        expect(await oldOutcome).toMatchObject({
+            status: "rejected",
+            error: {
+                message:
+                    "Credentials changed during the request. Refresh again."
+            }
         });
-
-        changeKey(SECOND_KEY);
-
-        const newResult =
-            await client.getPlayerChain();
-
-        resolveOldResponse(createResponse());
-
-        await oldAssertion;
-
-        expect(newResult.chain.current).toBe(87);
-
-        expect(transport).toHaveBeenCalledTimes(2);
-
-        expect(transport).toHaveBeenLastCalledWith(
-            "https://api.torn.com/v2/user/bars",
-            SECOND_KEY
-        );
     });
 
     it("rejects queued requests after credential changes", async () => {
@@ -315,19 +348,47 @@ describe("Shared API requests", () => {
 
         const oldRequest = client.getPlayerBars();
 
-        const oldAssertion = expect(
-            oldRequest
-        ).rejects.toThrow(
-            "Credentials changed during the request."
+        const oldOutcome = oldRequest.then(
+            value => ({
+                status: "fulfilled" as const,
+                value
+            }),
+            error => ({
+                status: "rejected" as const,
+                error
+            })
         );
 
         changeStoredKey(SECOND_KEY);
 
-        const result = await client.getPlayerBars();
+        const newRequest = client.getPlayerBars();
 
-        await oldAssertion;
+        const results = await Promise.allSettled([
+            oldOutcome,
+            newRequest
+        ]);
 
-        expect(result.bars.energy.current).toBe(85);
+        expect(results[0]).toMatchObject({
+            status: "fulfilled",
+            value: {
+                status: "rejected",
+                error: {
+                    message:
+                        "Credentials changed during the request. Refresh again."
+                }
+            }
+        });
+
+        expect(results[1]).toMatchObject({
+            status: "fulfilled",
+            value: {
+                bars: {
+                    energy: {
+                        current: 85
+                    }
+                }
+            }
+        });
 
         expect(transport).toHaveBeenCalledTimes(1);
 

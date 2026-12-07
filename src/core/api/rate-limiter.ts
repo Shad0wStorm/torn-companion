@@ -1,11 +1,18 @@
+import { API_POLICIES } from "./api-policies";
+
 export class RateLimiter {
-    private requests: number[] =[];
+    private requests: number[] = [];
 
     constructor(
-        private readonly limit = 20,
-        private readonly windowMs = 60_000,
-        private readonly now = () => Date.now()
-    ) {}
+        private readonly limit: number =
+            API_POLICIES.REQUEST_LIMIT,
+
+        private readonly windowMs: number =
+            API_POLICIES.REQUEST_WINDOW_MS,
+
+        private readonly now: () => number =
+            () => Date.now()
+    ) { }
 
     public tryAcquire(): boolean {
         const currentTime = this.now();

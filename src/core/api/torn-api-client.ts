@@ -50,6 +50,7 @@ export class TornApiClient {
             return;
         }
 
+        this.requestCoordinator.clear();
         this.responseCache.clear();
 
         this.credentialScope = {
@@ -278,7 +279,7 @@ export class TornApiClient {
                     apiKey,
                     revision
                 );
-                
+
                 return cached.data;
             }
         }
@@ -299,7 +300,7 @@ export class TornApiClient {
             if (
                 !existing ||
                 existing.data.fetchedAt <
-                    snapshot.fetchedAt
+                snapshot.fetchedAt
             ) {
                 this.responseCache.set(
                     endpoint,
@@ -321,62 +322,62 @@ export class TornApiClient {
     }
 
     public async getPlayerBars(
-    options: ApiRequestOptions = {
-        forceRefresh: true
-    }
-): Promise<PlayerBarsSnapshot> {
-    const apiKey = this.getApiKey();
+        options: ApiRequestOptions = {
+            forceRefresh: true
+        }
+    ): Promise<PlayerBarsSnapshot> {
+        const apiKey = this.getApiKey();
 
-    const revision =
-        this.getCredentialRevision();
+        const revision =
+            this.getCredentialRevision();
 
-    const snapshot =
-        await this.getPlayerSnapshot(options);
+        const snapshot =
+            await this.getPlayerSnapshot(options);
 
-    if (!apiKey) {
-        throw new ApiError(
-            "No API key configured."
+        if (!apiKey) {
+            throw new ApiError(
+                "No API key configured."
+            );
+        }
+
+        this.assertCredentialsUnchanged(
+            apiKey,
+            revision
         );
+
+        return {
+            bars: parsePlayerBars(snapshot.data),
+            fetchedAt: snapshot.fetchedAt
+        };
     }
 
-    this.assertCredentialsUnchanged(
-        apiKey,
-        revision
-    );
+    public async getPlayerChain(
+        options: ApiRequestOptions = {
+            forceRefresh: true
+        }
+    ): Promise<PlayerChainSnapshot> {
+        const apiKey = this.getApiKey();
 
-    return {
-        bars: parsePlayerBars(snapshot.data),
-        fetchedAt: snapshot.fetchedAt
-    };
-}
+        const revision =
+            this.getCredentialRevision();
 
-public async getPlayerChain(
-    options: ApiRequestOptions = {
-        forceRefresh: true
-    }
-): Promise<PlayerChainSnapshot> {
-    const apiKey = this.getApiKey();
+        const snapshot =
+            await this.getPlayerSnapshot(options);
 
-    const revision =
-        this.getCredentialRevision();
+        if (!apiKey) {
+            throw new ApiError(
+                "No API key configured."
+            );
+        }
 
-    const snapshot =
-        await this.getPlayerSnapshot(options);
-
-    if (!apiKey) {
-        throw new ApiError(
-            "No API key configured."
+        this.assertCredentialsUnchanged(
+            apiKey,
+            revision
         );
+
+        return {
+            chain: parsePlayerChain(snapshot.data),
+            fetchedAt: snapshot.fetchedAt
+        };
     }
-
-    this.assertCredentialsUnchanged(
-        apiKey,
-        revision
-    );
-
-    return {
-        chain: parsePlayerChain(snapshot.data),
-        fetchedAt: snapshot.fetchedAt
-    };
-}
 }
