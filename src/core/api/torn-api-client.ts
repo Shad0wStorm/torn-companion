@@ -6,6 +6,7 @@ import type { PlayerBarsSnapshot } from "../../types/torn-api";
 import { parsePlayerBars } from "./parsers/player-bars-parser";
 import type { PlayerChainSnapshot } from "../../types/torn-api";
 import { parsePlayerChain } from "./parsers/player-chain-parser";
+import { RequestCoordinator } from "./request-coordinator";
 
 const BASE_URL = "https://api.torn.com/v2/";
 
@@ -20,83 +21,164 @@ function isRecord(
 }
 
 export class TornApiClient {
+    private readonly requestCoordinator = new RequestCoordinator<unknown>();
+
+    private credentialScope: {
+        key: string | null;
+        revision: number;
+    } | null = null;
+
     constructor(
         private readonly getApiKey: () => string | null,
         private readonly transport: ApiTransport,
         private readonly rateLimiter = new RateLimiter(),
         private readonly getCredentialRevision: () => number = () => 0
-    ) {}
+    ) { }
 
-    private async request(endpoint: string): Promise<unknown> {
-    const apiKey = this.getApiKey();
+    private synchroniseCredentialScope(
+        key: string | null,
+        revision: number
+    ): void {
+        if (
+            this.credentialScope?.key === key &&
+            this.credentialScope?.revision === revision
+        ) {
+            return;
+        }
 
-    if (!apiKey) {
-        throw new ApiError(
-            "No API key configured."
-        );
+        this.requestCoordinator.clear();
+
+        this.credentialScope = {
+            key,
+            revision
+        };
     }
 
-    const credentialRevision =
-        this.getCredentialRevision();
-
-    if (!this.rateLimiter.tryAcquire()) {
-        throw new ApiError(
-            "Companion request limit reached."
-        );
-    }
-
-    const url = `${BASE_URL}${endpoint}`;
-
-    const response = await this.transport(
-        url,
-        apiKey
-    );
-
-    if (
-        credentialRevision !== this.getCredentialRevision() ||
-        apiKey !== this.getApiKey()
-    ) {
-        throw new ApiError(
-            "Credentials changed during the request. Refresh again."
-        );
-    }
-
-    let data: unknown;
-
-    try {
-        data = JSON.parse(response.body);
-    } catch {
-        throw new ApiError(
-            "Invalid response received from Torn."
-        );
-    }
-
-    if (isRecord(data) && isRecord(data.error)) {
-        const code = data.error.code;
-
-        if (typeof code === "number") {
+    private assertCredentialsUnchanged(
+        key: string,
+        revision: number
+    ): void {
+        if (
+            key !== this.getApiKey() ||
+            revision !== this.getCredentialRevision()
+        ) {
             throw new ApiError(
-                getApiErrorMessage(code),
-                code
+                "Credentials changed during the request. Refresh again."
+            );
+        }
+    }
+
+    private async request(
+        endpoint: string
+    ): Promise<unknown> {
+        const apiKey = this.getApiKey();
+
+        const credentialRevision =
+            this.getCredentialRevision();
+
+        this.synchroniseCredentialScope(
+            apiKey,
+            credentialRevision
+        );
+
+        if (!apiKey) {
+            throw new ApiError(
+                "No API key configured."
             );
         }
 
-        throw new ApiError(
-            "Unknown Torn API error."
+        const data = await this.requestCoordinator.execute(
+            endpoint,
+            () => this.executeRequest(
+                endpoint,
+                apiKey,
+                credentialRevision
+            )
         );
+
+        this.assertCredentialsUnchanged(
+            apiKey,
+            credentialRevision
+        );
+
+        return data;
     }
 
-    if (
-        response.status < 200 ||
-        response.status >= 300
-    ) {
-        throw new ApiError(
-            `HTTP request failed (${response.status}).`
+    private async executeRequest(
+        endpoint: string,
+        apiKey: string,
+        credentialRevision: number
+    ): Promise<unknown> {
+        this.assertCredentialsUnchanged(
+            apiKey,
+            credentialRevision
         );
-    }
 
-    return data;
-}
+        if (!this.rateLimiter.tryAcquire()) {
+            throw new ApiError(
+                "Companion request limit reached."
+            );
+        }
+
+        const url = `${BASE_URL}${endpoint}`;
+
+        let response;
+
+        try {
+            response = await this.transport(
+                url,
+                apiKey
+            );
+        } catch (error) {
+            this.assertCredentialsUnchanged(
+                apiKey,
+                credentialRevision
+            );
+
+            throw error;
+        }
+
+        this.assertCredentialsUnchanged(
+            apiKey,
+            credentialRevision
+        );
+
+        let data: unknown;
+
+        try {
+            data = JSON.parse(response.body);
+        } catch {
+            throw new ApiError(
+                "Invalid response received from Torn."
+            );
+        }
+
+        if (isRecord(data) && isRecord(data.error)) {
+            const code = data.error.code;
+
+            if (typeof code === "number") {
+                throw new ApiError(
+                    getApiErrorMessage(code),
+                    code
+                );
+            }
+
+            throw new ApiError(
+                "Unknown Torn API error."
+            );
+        }
+
+        if (
+            response.status < 200 ||
+            response.status >= 300
+        ) {
+            throw new ApiError(
+                `HTTP request failed (${response.status}).`
+            );
+        }
+
+        return data;
+    }
 
     public async verifyKey(): Promise<ApiKeyInfo> {
         const data = await this.request(
