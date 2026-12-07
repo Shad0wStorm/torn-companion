@@ -1,10 +1,12 @@
-import type {
-    StorageAdapter
-} from "../storage/storage-service";
+import type { StorageAdapter } from "../storage/storage-service";
+import { EventService } from "../events/event-service";
+import type { CredentialChangeEvent } from "../../types/events";
 
 const API_KEY_STORAGE = "torn-companion:api-key";
 
-export function isValidApiKeyFormat(value: unknown):value is string {
+export function isValidApiKeyFormat(
+    value: unknown
+): value is string {
     return (
         typeof value === "string" &&
         /^[a-zA-Z0-9]{16}$/.test(value)
@@ -12,16 +14,18 @@ export function isValidApiKeyFormat(value: unknown):value is string {
 }
 
 export class ApiKeyService {
+    private readonly changes =
+        new EventService<CredentialChangeEvent>();
+
+    private revision = 0;
+
     constructor(
         private readonly storage: StorageAdapter
-    ) {
-
-    }
+    ) {}
 
     public getKey(): string | null {
-        const key = this.storage.getItem(
-            API_KEY_STORAGE
-        );
+        const key =
+            this.storage.getItem(API_KEY_STORAGE);
 
         return isValidApiKeyFormat(key)
             ? key
@@ -32,6 +36,28 @@ export class ApiKeyService {
         return this.getKey() !== null;
     }
 
+    public getRevision(): number {
+        return this.revision;
+    }
+
+    public subscribe(
+        listener: (event: CredentialChangeEvent) => void
+    ): () => void {
+        return this.changes.subscribe(listener);
+    }
+
+    private notifyChange(
+        reason: CredentialChangeEvent["reason"]
+    ): void {
+        this.revision++;
+
+        this.changes.emit({
+            type: "credentials-changed",
+            reason,
+            timestamp: Date.now()
+        });
+    }
+
     public saveKey(value: string): boolean {
         const key = value.trim();
 
@@ -40,12 +66,19 @@ export class ApiKeyService {
         }
 
         try {
+            const previousKey = this.getKey();
+
             this.storage.setItem(
                 API_KEY_STORAGE,
                 key
             );
 
+            if (previousKey !== key) {
+                this.notifyChange("saved");
+            }
+
             return true;
+
         } catch {
             return false;
         }
@@ -57,7 +90,10 @@ export class ApiKeyService {
                 API_KEY_STORAGE
             );
 
+            this.notifyChange("removed");
+
             return true;
+
         } catch {
             return false;
         }
