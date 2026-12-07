@@ -2,6 +2,7 @@ import type { CompanionTool } from "../../types/tools";
 import { apiKeyService } from "../../core/api/credentials";
 import { tornApi } from "../../core/api/api";
 import { ApiError } from "../../core/api/api-error";
+import { createAutomaticRetrievalSettings } from "../components/automatic-retrieval-settings";
 
 export const settingsTool: CompanionTool = {
     id: "settings",
@@ -286,7 +287,7 @@ export const settingsTool: CompanionTool = {
         });
 
         updateStatus();
-
+        container.appendChild(createAutomaticRetrievalSettings());
         return container;
     }
 };

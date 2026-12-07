@@ -370,6 +370,55 @@ export function injectCompanionStyles(): void {
 #torn-companion-panel [data-overview-updated]:empty {
     display: none;
 }
+    #torn-companion-panel .tc-automatic-settings {
+    border-top: 1px solid #475569;
+    margin-top: 16px;
+    padding-top: 16px;
+}
+
+#torn-companion-panel .tc-automatic-settings h4 {
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+#torn-companion-panel .tc-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+#torn-companion-panel .tc-checkbox-label input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: #3b82f6;
+}
+
+#torn-companion-panel .tc-checkbox-label span {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#torn-companion-panel .tc-settings-description {
+    color: #cbd5e1;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#torn-companion-panel .tc-automatic-settings small {
+    display: block;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+#torn-companion-panel [data-automatic-status] {
+    font-size: 12px;
+    margin-top: 10px;
+}
     `;
 
     document.head.appendChild(style);
