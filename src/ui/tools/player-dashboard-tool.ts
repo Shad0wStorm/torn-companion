@@ -9,6 +9,7 @@ export const playerDashboartdTool: CompanionTool = {
     description: "View your live player resources.",
     icon: "📊",
     category: "tracker",
+    requiresCredentials: true,
 
     render: () => {
         const container =

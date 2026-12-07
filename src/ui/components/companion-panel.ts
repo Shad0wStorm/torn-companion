@@ -1,19 +1,12 @@
-import {
-    getTools,
-    getToolById
-} from "../../core/tool-registry";
-
-import {
-    injectCompanionStyles,
-    removeCompanionStyles
-} from "../styles/companion-styles";
-
-import {
-    getPanelSettings,
-    savePanelSettings
-} from "../../core/storage/settings";
+import { getTools, getToolById } from "../../core/tool-registry";
+import { injectCompanionStyles, removeCompanionStyles } from "../styles/companion-styles";
+import { getPanelSettings, savePanelSettings } from "../../core/storage/settings";
+import { ToolViewCache } from "../../core/tool-view-cache";
+import { apiKeyService } from "../../core/api/credentials";
 
 const PANEL_ID = "torn-companion-panel";
+
+let cleanupPanel: (() => void) | null = null;
 
 export function createCompanionPanel(): void {
     if (document.getElementById(PANEL_ID)) {
@@ -56,7 +49,7 @@ export function createCompanionPanel(): void {
         `[data-action="toggle"]`
     )!;
 
-    const toolViews = new Map<string, HTMLElement>();
+    const toolViews = new ToolViewCache;
 
     const settings = getPanelSettings();
 
@@ -141,12 +134,7 @@ export function createCompanionPanel(): void {
 
         backButton.addEventListener("click", showHome);
 
-        let view = toolViews.get(id);
-
-        if (!view) {
-            view = tool.render();
-            toolViews.set(id, view);
-        }
+        const view = toolViews.get(tool);
 
         content.append(
             backButton,
@@ -162,7 +150,7 @@ export function createCompanionPanel(): void {
         toggle.textContent = settings.minimised
             ? "Expand"
             : "Minimise";
-        
+
         toggle.setAttribute(
             "aria-expanded",
             String(!settings.minimised)
@@ -177,6 +165,29 @@ export function createCompanionPanel(): void {
         savePanelSettings(settings);
     });
 
+    const unsubscribeCredentials =
+        apiKeyService.subscribe(() => {
+            const activeToolId = settings.activeTool;
+
+            const activeTool = activeToolId
+                ? getToolById(activeToolId)
+                : undefined;
+
+            toolViews.invalidateCredentialViews();
+
+            if (
+                activeToolId &&
+                activeTool?.requiresCredentials
+            ) {
+                showTool(activeToolId);
+            }
+        });
+
+    cleanupPanel = () => {
+        unsubscribeCredentials();
+        toolViews.clear();
+    };
+
     document.body.appendChild(panel);
 
     if (settings.activeTool) {
@@ -189,6 +200,8 @@ export function createCompanionPanel(): void {
 }
 
 export function removeCompanionPanel(): void {
+    cleanupPanel?.();
+    cleanupPanel = null;
     document.getElementById(PANEL_ID)?.remove();
 
     removeCompanionStyles();

@@ -17,6 +17,7 @@ export const chainTool: CompanionTool = {
     description: "Calculate your next chain milestone.",
     icon: "⚔️",
     category: "calculator",
+    requiresCredentials: true,
 
     render(): HTMLElement {
         const container = document.createElement("div");

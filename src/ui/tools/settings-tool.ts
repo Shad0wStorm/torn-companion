@@ -9,6 +9,7 @@ export const settingsTool: CompanionTool = {
     description: "Manage your API connection.",
     icon: "⚙️",
     category: "settings",
+    requiresCredentials: true,
 
     render(): HTMLElement {
         const container = document.createElement("div");
