@@ -3,11 +3,12 @@ import { ApiError } from "../../core/api/api-error";
 import { apiKeyService } from "../../core/api/credentials";
 import { formatNumber } from "../../utils/formatters";
 import type { PlayerChainSnapshot } from "../../types/torn-api";
+import { requireElement } from "../../utils/dom";
 
 export function createLiveChain(
     onUseChain: (currentChain: number) => void
 ): HTMLElement {
-    const container = 
+    const container =
         document.createElement("section");
 
     container.className = "tc-live-chain";
@@ -16,8 +17,8 @@ export function createLiveChain(
         <h4>Live faction chain</h4>
 
         <div 
-        data-chain=status
-        aria-live="polite"
+            data-chain-status
+            aria-live="polite"
         >
             Live chain has not been loaded.
         </div>
@@ -46,30 +47,31 @@ export function createLiveChain(
             Use live chain in calculator
         </button>
     `;
-    
-    const status = 
-        container.querySelector<HTMLDivElement>(
-            "[data-chain-status]"
-        )!;
 
-    const value = 
-        container.querySelector<HTMLDivElement>(
-            "[data-chain-value]"
-        )!;
-        const updated =
-        container.querySelector<HTMLElement>(
-            "[data-chain-updated]"
-        )!;
+    const status = requireElement<HTMLDivElement>(
+        container,
+        "[data-chain-status]"
+    );
 
-    const refreshButton =
-        container.querySelector<HTMLButtonElement>(
-            '[data-action="refresh-chain"]'
-        )!;
+    const value = requireElement<HTMLDivElement>(
+        container,
+        "[data-chain-value]"
+    );
 
-    const useButton =
-        container.querySelector<HTMLButtonElement>(
-            '[data-action="use-chain"]'
-        )!;
+    const updated = requireElement<HTMLElement>(
+        container,
+        "[data-chain-updated]"
+    );
+
+    const refreshButton = requireElement<HTMLButtonElement>(
+        container,
+        '[data-action="refresh-chain"]'
+    );
+
+    const useButton = requireElement<HTMLButtonElement>(
+        container,
+        '[data-action="use-chain"]'
+    );
 
     let snapshot: PlayerChainSnapshot | null = null;
     let snapshotKey: string | null = null;
@@ -135,9 +137,8 @@ export function createLiveChain(
             status.className = "tc-positive";
 
             updated.textContent =
-                `Last updated: ${
-                    new Date(fetchedAt)
-                        .toLocaleTimeString()
+                `Last updated: ${new Date(fetchedAt)
+                    .toLocaleTimeString()
                 }`;
 
             useButton.disabled =
