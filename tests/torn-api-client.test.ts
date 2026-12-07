@@ -57,7 +57,7 @@ describe("Torn API Client", () => {
                 status,
                 body: JSON.stringify(body)
             });
-        
+
         const client = new TornApiClient(
             () => testKey,
             transport
@@ -82,12 +82,12 @@ describe("Torn API Client", () => {
 
     it("uses the correct API endpoint", async () => {
         const { client, transport } = createClient({
-            error: { code: 2 }            
+            error: { code: 2 }
         });
 
         await expect(client.verifyKey())
             .rejects.toThrow();
-        
+
         expect(transport).toHaveBeenCalledWith(
             "https://api.torn.com/v2/key/info",
             testKey
@@ -138,9 +138,9 @@ describe("Torn API Client", () => {
             error: { code: 999 }
         });
 
-        await expect(client .verifyKey())
+        await expect(client.verifyKey())
             .rejects.toThrow("Torn API error (999)");
-        
+
     });
 
     it("handles HTTP failures", async () => {
@@ -398,6 +398,60 @@ describe("Torn API Client", () => {
         await expect(client.getPlayerBars())
             .rejects.toThrow(
                 "Missing energy resource information."
+            );
+    });
+
+    it("retrieves live player chain information", async () => {
+        const { client, transport } = createClient({
+            bars: {
+                chain: {
+                    id: 12345,
+                    current: 87,
+                    max: 10000
+                }
+            }
+        });
+
+        const before = Date.now();
+
+        const result = await client.getPlayerChain();
+
+        expect(result.chain).toEqual({
+            id: 12345,
+            current: 87,
+            maximum: 10000
+        });
+
+        expect(result.fetchedAt)
+            .toBeGreaterThanOrEqual(before);
+
+        expect(transport).toHaveBeenCalledWith(
+            "https://api.torn.com/v2/user/bars",
+            testKey
+        );
+    });
+
+    it("handles missing chain information", async () => {
+        const { client } = createClient({
+            bars: {}
+        });
+
+        await expect(client.getPlayerChain())
+            .rejects.toThrow(
+                "Chain information is unavailable."
+            );
+    });
+
+    it("handles insufficient chain permissions", async () => {
+        const { client } = createClient({
+            error: {
+                code: 16
+            }
+        });
+
+        await expect(client.getPlayerChain())
+            .rejects.toThrow(
+                "The API key has insufficient permissions."
             );
     });
 });

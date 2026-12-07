@@ -21,3 +21,15 @@ export interface PlayerBarsSnapshot {
     bars: PlayerBars;
     fetchedAt: number;
 }
+
+export interface PlayerChain {
+    id: number;
+    current: number;
+    maximum: number;
+}
+
+export interface PlayerChainSnapshot {
+    chain: PlayerChain;
+    fetchedAt: number;
+}
+

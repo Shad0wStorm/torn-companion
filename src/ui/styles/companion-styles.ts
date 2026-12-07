@@ -277,6 +277,36 @@ export function injectCompanionStyles(): void {
 #torn-companion-panel [data-player-resources] {
     margin-top: 16px;
 }
+
+#torn-companion-panel .tc-live-chain {
+    padding: 12px;
+    margin-bottom: 16px;
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+}
+
+#torn-companion-panel .tc-live-chain h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
+}
+
+#torn-companion-panel .tc-live-chain-value {
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin: 8px 0;
+}
+
+#torn-companion-panel .tc-live-chain small {
+    display: block;
+    color: #94a3b8;
+}
+
+#torn-companion-panel [data-chain-status] {
+    overflow-wrap: anywhere;
+}
+
     `;
 
     document.head.appendChild(style);

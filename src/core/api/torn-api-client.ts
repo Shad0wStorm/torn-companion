@@ -1,19 +1,11 @@
-import {
-    ApiError,
-    getApiErrorMessage
-} from "./api-error";
-
-import type {
-    ApiTransport
-} from "./api-transport";
-
-import type {
-    ApiKeyInfo
-} from "../../types/torn-api";
-
+import { ApiError, getApiErrorMessage } from "./api-error";
+import type { ApiTransport } from "./api-transport";
+import type { ApiKeyInfo } from "../../types/torn-api";
 import { RateLimiter } from "./rate-limiter";
 import type { PlayerBarsSnapshot } from "../../types/torn-api";
 import { parsePlayerBars } from "./parsers/player-bars-parser";
+import type { PlayerChainSnapshot } from "../../types/torn-api";
+import { parsePlayerChain } from "./parsers/player-chain-parser";
 
 const BASE_URL = "https://api.torn.com/v2/";
 
@@ -162,13 +154,24 @@ export class TornApiClient {
     }
 
     public async getPlayerBars(): Promise<PlayerBarsSnapshot> {
-    const data = await this.request(
-        "user/bars"
-    );
+        const data = await this.request(
+            "user/bars"
+        );
 
-    return {
-        bars: parsePlayerBars(data),
-        fetchedAt: Date.now()
-    };
-}
+        return {
+            bars: parsePlayerBars(data),
+            fetchedAt: Date.now()
+        };
+    }
+
+    public async getPlayerChain(): Promise<PlayerChainSnapshot> {
+        const data = await this.request(
+            "user/bars"
+        );
+
+        return {
+            chain: parsePlayerChain(data),
+            fetchedAt: Date.now(),
+        }
+    }
 }

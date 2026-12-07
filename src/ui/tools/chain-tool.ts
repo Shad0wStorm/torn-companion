@@ -9,6 +9,7 @@ import {
 import {
     bindPersistentInputs
 } from "../components/persistent-inputs";
+import { createLiveChain } from "../components/live-chain";
 
 export const chainTool: CompanionTool = {
     id: "chain-calculator",
@@ -109,6 +110,19 @@ export const chainTool: CompanionTool = {
 
         updateResult();
 
+        const liveChain = createLiveChain(current => {
+            input.value = String(current);
+
+            input.dispatchEvent(
+                new Event("input", {
+                    bubbles: true
+                })
+            );
+        });
+
+
+        container.prepend(liveChain);
+        
         return container;
     }
 };
