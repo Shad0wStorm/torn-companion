@@ -14,6 +14,8 @@ import type {
     PlayerDataState
 } from "../../types/player-state";
 
+import { getApiErrorAction } from "../api/api-error-policy";
+
 export interface PlayerDataSource {
     getPlayerBars(
         options: ApiRequestOptions
@@ -151,18 +153,39 @@ export class PlayerDataService {
                     : "Unable to retrieve player data."
                 : null;
 
-        this.updateState({
-            status:
-                bars && chain
-                    ? "ready"
-                    : bars || chain
-                        ? "partial"
-                        : "error",
+        const failures = results.filter(
+    result => result.status === "rejected"
+);
 
-            bars,
-            chain,
-            error
-        });
+const selectedFailure =
+    failures.find(
+        result =>
+            getApiErrorAction(result.reason) === "stop"
+    ) ?? failures[0];
+
+const reason = selectedFailure?.reason;
+
+this.updateState({
+    status: bars && chain
+        ? "ready"
+        : bars || chain
+            ? "partial"
+            : "error",
+
+    bars,
+    chain,
+    error,
+
+    failure: selectedFailure
+        ? {
+            action: getApiErrorAction(reason),
+
+            code: reason instanceof ApiError
+                ? reason.code
+                : undefined
+        }
+        : undefined
+});
     }
 
     public clear(): void {

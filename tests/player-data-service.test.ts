@@ -265,7 +265,11 @@ describe("PlayerDataService", () => {
             status: "error",
             bars: null,
             chain: null,
-            error: "API unavailable."
+            error: "API unavailable.",
+            failure: {
+                action: "stop",
+                code: undefined
+            }
         });
     });
 
