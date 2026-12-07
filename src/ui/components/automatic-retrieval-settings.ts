@@ -1,4 +1,4 @@
-import { automaticRetrieval } from
+import { automaticRetrieval, enableAutomaticRetrieval } from
     "../../core/api/automatic-retrieval";
 
 import { apiKeyService } from
@@ -40,10 +40,11 @@ export function createAutomaticRetrievalSettings():
         </p>
 
         <small>
-            Planned refresh interval: 30 seconds.
-            Automatic retrieval is not yet active
-            in this development version.
-        </small>
+    Automatic updates run approximately every
+    30 seconds while Torn is visible.
+    Updates may pause when the API is unavailable
+    or request limits are reached.
+</small>
 
         <p
             data-automatic-status
@@ -101,11 +102,14 @@ export function createAutomaticRetrievalSettings():
 
     checkbox.addEventListener(
         "change",
-        () => {
-            const saved =
-                automaticRetrieval.setEnabled(
-                    checkbox.checked
-                );
+        async () => {
+            const enabled = checkbox.checked;
+
+            checkbox.disabled = true;
+
+            const saved = enabled
+                ? await enableAutomaticRetrieval()
+                : automaticRetrieval.revoke();
 
             updateState();
 
@@ -113,8 +117,7 @@ export function createAutomaticRetrievalSettings():
                 status.textContent =
                     "Unable to save retrieval preference.";
 
-                status.className =
-                    "tc-negative";
+                status.className = "tc-negative";
             }
         }
     );

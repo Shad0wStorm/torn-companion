@@ -2,76 +2,136 @@ import {
     AutomaticRetrievalSettings
 } from "./automatic-retrieval-settings";
 
-import { apiKeyService } from "./credentials";
+import { apiKeyService } from
+    "./credentials";
+
+import { createCredentialFingerprint } from
+    "./credential-fingerprint";
 
 export const AUTOMATIC_RETRIEVAL_STORAGE =
     "torn-companion:automatic-retrieval";
 
-interface RetrievalConsent {
-    enabled: true;
-    credential: string;
-}
+const CONSENT_STORAGE =
+    "torn-companion:automatic-retrieval-consent";
+
+let consentGeneration = 0;
+
+let locallyBlocked = false;
 
 export const automaticRetrieval =
     new AutomaticRetrievalSettings(
         {
             getEnabled(): unknown {
-                const consent: unknown = GM_getValue(
+                const enabled = GM_getValue<unknown>(
                     AUTOMATIC_RETRIEVAL_STORAGE,
                     false
                 );
 
-                if (
-                    typeof consent !== "object" ||
-                    consent === null
-                ) {
-                    return false;
-                }
-
-                const record =
-                    consent as Partial<RetrievalConsent>;
-
-                const key = apiKeyService.getKey();
-
                 return (
-                    key !== null &&
-                    record.enabled === true &&
-                    record.credential === key
+                    !locallyBlocked &&
+                    enabled === true
                 );
             },
 
             setEnabled(enabled): void {
                 if (!enabled) {
-                    GM_setValue(
-                        AUTOMATIC_RETRIEVAL_STORAGE,
-                        false
-                    );
+                    locallyBlocked = true;
+                    consentGeneration++;
 
-                    return;
+                    GM_deleteValue(CONSENT_STORAGE);
                 }
-
-                const key = apiKeyService.getKey();
-
-                if (!key) {
-                    throw new Error(
-                        "Credentials unavailable."
-                    );
-                }
-
-                const consent: RetrievalConsent = {
-                    enabled: true,
-                    credential: key
-                };
 
                 GM_setValue(
                     AUTOMATIC_RETRIEVAL_STORAGE,
-                    consent
+                    enabled
                 );
+
+                locallyBlocked = !enabled;
             }
         },
 
         () => apiKeyService.hasKey()
     );
+
+export async function enableAutomaticRetrieval():
+    Promise<boolean> {
+    const generation = ++consentGeneration;
+
+    try {
+        const key = apiKeyService.getKey();
+
+        const revision =
+            apiKeyService.getRevision();
+
+        if (!key) {
+            return false;
+        }
+
+        const fingerprint =
+            await createCredentialFingerprint(key);
+
+        if (
+            generation !== consentGeneration ||
+            key !== apiKeyService.getKey() ||
+            revision !== apiKeyService.getRevision()
+        ) {
+            return false;
+        }
+
+        GM_setValue(
+            CONSENT_STORAGE,
+            fingerprint
+        );
+
+        if (!automaticRetrieval.setEnabled(true)) {
+            automaticRetrieval.revoke();
+
+            return false;
+        }
+
+        return true;
+    } catch {
+        automaticRetrieval.revoke();
+
+        return false;
+    }
+}
+
+export async function hasAutomaticRetrievalConsent():
+    Promise<boolean> {
+    try {
+        if (!automaticRetrieval.isEnabled()) {
+            return false;
+        }
+
+        const generation = consentGeneration;
+
+        const key = apiKeyService.getKey();
+
+        const revision =
+            apiKeyService.getRevision();
+
+        if (!key) {
+            return false;
+        }
+
+        const fingerprint =
+            await createCredentialFingerprint(key);
+
+        return (
+            generation === consentGeneration &&
+            key === apiKeyService.getKey() &&
+            revision === apiKeyService.getRevision() &&
+            automaticRetrieval.isEnabled() &&
+            GM_getValue(
+                CONSENT_STORAGE,
+                null
+            ) === fingerprint
+        );
+    } catch {
+        return false;
+    }
+}
 
 apiKeyService.subscribe(() => {
     automaticRetrieval.revoke();

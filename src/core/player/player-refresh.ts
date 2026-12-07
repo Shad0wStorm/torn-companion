@@ -4,14 +4,20 @@ import { PlayerRefreshScheduler } from
 import { playerData } from
     "./player-data";
 
-import { automaticRetrieval } from
-    "../api/automatic-retrieval";
+import {
+    automaticRetrieval,
+    hasAutomaticRetrievalConsent
+} from "../api/automatic-retrieval";
 
 import { automaticRequestBudget } from
     "../api/automatic-request-budget";
 
 import { apiKeyService } from
     "../api/credentials";
+
+let requestKey: string | null = null;
+
+let requestRevision: number | null = null;
 
 export const playerRefreshScheduler =
     new PlayerRefreshScheduler({
@@ -21,13 +27,52 @@ export const playerRefreshScheduler =
         isVisible: () =>
             document.visibilityState === "visible",
 
-        acquireBudget: () =>
-            automaticRequestBudget.tryAcquire(),
+        acquireBudget: async () => {
+            requestKey = null;
+            requestRevision = null;
 
-        refresh: () =>
-            playerData.refresh({
+            const key = apiKeyService.getKey();
+
+            const revision =
+                apiKeyService.getRevision();
+
+            if (
+                !key ||
+                !await hasAutomaticRetrievalConsent()
+            ) {
+                return false;
+            }
+
+            const acquired =
+                await automaticRequestBudget.tryAcquire();
+
+            if (
+                !acquired ||
+                !await hasAutomaticRetrievalConsent() ||
+                key !== apiKeyService.getKey() ||
+                revision !== apiKeyService.getRevision()
+            ) {
+                return false;
+            }
+
+            requestKey = key;
+            requestRevision = revision;
+
+            return true;
+        },
+
+        refresh: async () => {
+            if (
+                requestKey !== apiKeyService.getKey() ||
+                requestRevision !== apiKeyService.getRevision()
+            ) {
+                return;
+            }
+
+            await playerData.refresh({
                 forceRefresh: true
-            }),
+            });
+        },
 
         getState: () =>
             playerData.getState(),
@@ -36,11 +81,19 @@ export const playerRefreshScheduler =
             const failure =
                 playerData.getState().failure;
 
+            if (
+                requestKey !== apiKeyService.getKey() ||
+                requestRevision !== apiKeyService.getRevision()
+            ) {
+                return;
+            }
+
             automaticRetrieval.revoke();
 
             if (
                 failure?.code === 2 ||
-                failure?.code === 13
+                failure?.code === 13 ||
+                failure?.code === 18
             ) {
                 apiKeyService.removeKey();
             }

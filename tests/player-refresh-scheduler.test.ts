@@ -385,4 +385,94 @@ describe("PlayerRefreshScheduler", () => {
         expect(dependencies.refresh)
             .toHaveBeenCalledTimes(2);
     });
+
+    it("skips automatic retrieval when player data is fresh", async () => {
+    const {
+        scheduler,
+        dependencies,
+        state
+    } = setup();
+
+    state.bars = {
+        fetchedAt: Date.now(),
+        bars: {
+            energy: { current: 85, maximum: 150 },
+            nerve: { current: 42, maximum: 60 },
+            happy: { current: 4200, maximum: 4500 },
+            life: { current: 3200, maximum: 3200 }
+        }
+    };
+
+    state.chain = {
+        fetchedAt: Date.now(),
+        chain: {
+            id: 123,
+            current: 87,
+            maximum: 100
+        }
+    };
+
+    scheduler.start();
+
+    await flush();
+
+    expect(dependencies.refresh)
+        .not.toHaveBeenCalled();
+});
+
+it("refreshes when existing information becomes stale", async () => {
+    const {
+        scheduler,
+        dependencies,
+        state
+    } = setup();
+
+    state.bars = {
+        fetchedAt: Date.now(),
+        bars: {
+            energy: { current: 85, maximum: 150 },
+            nerve: { current: 42, maximum: 60 },
+            happy: { current: 4200, maximum: 4500 },
+            life: { current: 3200, maximum: 3200 }
+        }
+    };
+
+    state.chain = {
+        fetchedAt: Date.now(),
+        chain: {
+            id: 123,
+            current: 87,
+            maximum: 100
+        }
+    };
+
+    scheduler.start();
+
+    await flush();
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(dependencies.refresh)
+        .toHaveBeenCalledTimes(1);
+});
+
+it("does not suspend when the request budget is unavailable", async () => {
+    const {
+        scheduler,
+        dependencies
+    } = setup();
+
+    dependencies.acquireBudget
+        .mockResolvedValue(false);
+
+    scheduler.start();
+
+    await flush();
+
+    expect(dependencies.refresh)
+        .not.toHaveBeenCalled();
+
+    expect(dependencies.suspend)
+        .not.toHaveBeenCalled();
+});
 });

@@ -93,8 +93,18 @@ export const settingsTool: CompanionTool = {
             </table>
 
             <p>
-                All API requests are read-only and manually initiated.
-            </p>
+    All API requests are read-only.
+
+    Player information may be retrieved
+    manually or automatically with your
+    explicit consent.
+
+    Automatic retrieval runs approximately
+    every 30 seconds while Torn is visible,
+    subject to request limits and API availability.
+
+    No gameplay actions are automated.
+</p>
 
             <a
                 href="https://staticfiles.torn.com/api.html"
@@ -125,12 +135,12 @@ export const settingsTool: CompanionTool = {
                 '[data-action="remove-key"]'
             )!;
 
-        const verifyButton = 
+        const verifyButton =
             container.querySelector<HTMLButtonElement>(
                 '[data-action="verify-key"]'
             )!;
 
-        const connectionDetails = 
+        const connectionDetails =
             container.querySelector<HTMLDivElement>(
                 "[data-connection-details]"
             )!;

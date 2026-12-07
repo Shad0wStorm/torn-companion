@@ -143,7 +143,26 @@ export class PlayerRefreshScheduler {
             if (state.status === "loading") {
                 return;
             }
+if (
+    state.status === "ready" &&
+    state.bars &&
+    state.chain
+) {
+    const oldestSnapshot = Math.min(
+        state.bars.fetchedAt,
+        state.chain.fetchedAt
+    );
 
+    const age =
+        this.now() - oldestSnapshot;
+
+    if (
+        age >= 0 &&
+        age < API_POLICIES.PLAYER_REFRESH_INTERVAL_MS
+    ) {
+        return;
+    }
+}
             const acquired =
                 await this.dependencies.acquireBudget();
 

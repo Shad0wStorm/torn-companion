@@ -72,6 +72,7 @@ export class Application {
         }
 
         this.initialised = true;
+        playerRefreshScheduler.start();
 
         logger.info("Application initialisation complete.");
     }
