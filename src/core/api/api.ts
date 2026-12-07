@@ -9,3 +9,7 @@ export const tornApi = new TornApiClient(
     new RateLimiter(),
     () => apiKeyService.getRevision()
 );
+
+apiKeyService.subscribe(() => {
+    tornApi.invalidateCredentials();
+});

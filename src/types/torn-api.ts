@@ -33,3 +33,11 @@ export interface PlayerChainSnapshot {
     fetchedAt: number;
 }
 
+export interface ApiResponseSnapshot {
+    data: unknown;
+    fetchedAt: number;
+}
+
+export interface ApiRequestOptions {
+    forceRefresh?: boolean;
+}

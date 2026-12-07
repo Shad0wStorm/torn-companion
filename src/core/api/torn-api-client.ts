@@ -7,6 +7,9 @@ import { parsePlayerBars } from "./parsers/player-bars-parser";
 import type { PlayerChainSnapshot } from "../../types/torn-api";
 import { parsePlayerChain } from "./parsers/player-chain-parser";
 import { RequestCoordinator } from "./request-coordinator";
+import { ResponseCache } from "./cache/response-cache";
+import { CACHE_POLICIES } from "./cache/cache-policies";
+import type { ApiResponseSnapshot, ApiRequestOptions } from "../../types/torn-api";
 
 const BASE_URL = "https://api.torn.com/v2/";
 
@@ -21,7 +24,8 @@ function isRecord(
 }
 
 export class TornApiClient {
-    private readonly requestCoordinator = new RequestCoordinator<unknown>();
+    private readonly requestCoordinator = new RequestCoordinator<ApiResponseSnapshot>();
+    private readonly responseCache = new ResponseCache<ApiResponseSnapshot>();
 
     private credentialScope: {
         key: string | null;
@@ -46,12 +50,18 @@ export class TornApiClient {
             return;
         }
 
-        this.requestCoordinator.clear();
+        this.responseCache.clear();
 
         this.credentialScope = {
             key,
             revision
         };
+    }
+
+    public invalidateCredentials(): void {
+        this.requestCoordinator.clear();
+        this.responseCache.clear()
+        this.credentialScope = null;
     }
 
     private assertCredentialsUnchanged(
@@ -70,7 +80,7 @@ export class TornApiClient {
 
     private async request(
         endpoint: string
-    ): Promise<unknown> {
+    ): Promise<ApiResponseSnapshot> {
         const apiKey = this.getApiKey();
 
         const credentialRevision =
@@ -108,7 +118,7 @@ export class TornApiClient {
         endpoint: string,
         apiKey: string,
         credentialRevision: number
-    ): Promise<unknown> {
+    ): Promise<ApiResponseSnapshot> {
         this.assertCredentialsUnchanged(
             apiKey,
             credentialRevision
@@ -177,13 +187,14 @@ export class TornApiClient {
             );
         }
 
-        return data;
+        return {
+            data,
+            fetchedAt: Date.now()
+        };
     }
 
     public async verifyKey(): Promise<ApiKeyInfo> {
-        const data = await this.request(
-            "key/info"
-        );
+        const { data } = await this.request("key/info");
 
         if (
             !isRecord(data) ||
@@ -242,26 +253,130 @@ export class TornApiClient {
             selections
         };
     }
-
-    public async getPlayerBars(): Promise<PlayerBarsSnapshot> {
-        const data = await this.request(
-            "user/bars"
+    private async getPlayerSnapshot(
+        options: ApiRequestOptions
+    ): Promise<ApiResponseSnapshot> {
+        const endpoint = "user/bars";
+        const apiKey = this.getApiKey();
+        const revision = this.getCredentialRevision();
+        this.synchroniseCredentialScope(
+            apiKey,
+            revision
         );
 
-        return {
-            bars: parsePlayerBars(data),
-            fetchedAt: Date.now()
-        };
-    }
-
-    public async getPlayerChain(): Promise<PlayerChainSnapshot> {
-        const data = await this.request(
-            "user/bars"
-        );
-
-        return {
-            chain: parsePlayerChain(data),
-            fetchedAt: Date.now(),
+        if (!apiKey) {
+            throw new ApiError(
+                "No API key configured."
+            );
         }
+
+        if (!options.forceRefresh) {
+            const cached = this.responseCache.get(endpoint);
+
+            if (cached) {
+                this.assertCredentialsUnchanged(
+                    apiKey,
+                    revision
+                );
+                
+                return cached.data;
+            }
+        }
+
+        const snapshot = await this.request(endpoint);
+
+        this.assertCredentialsUnchanged(
+            apiKey,
+            revision
+        );
+
+        try {
+            parsePlayerBars(snapshot.data);
+            parsePlayerChain(snapshot.data);
+
+            const existing = this.responseCache.get(endpoint);
+
+            if (
+                !existing ||
+                existing.data.fetchedAt <
+                    snapshot.fetchedAt
+            ) {
+                this.responseCache.set(
+                    endpoint,
+                    snapshot,
+                    CACHE_POLICIES.PLAYER_BARS
+                );
+            }
+        } catch (error) {
+            if (!(error instanceof ApiError)) {
+                throw error;
+            }
+
+            // Do not cache incomplete or invalid
+            // player responses.
+            this.responseCache.invalidate(endpoint);
+        }
+
+        return snapshot;
     }
+
+    public async getPlayerBars(
+    options: ApiRequestOptions = {
+        forceRefresh: true
+    }
+): Promise<PlayerBarsSnapshot> {
+    const apiKey = this.getApiKey();
+
+    const revision =
+        this.getCredentialRevision();
+
+    const snapshot =
+        await this.getPlayerSnapshot(options);
+
+    if (!apiKey) {
+        throw new ApiError(
+            "No API key configured."
+        );
+    }
+
+    this.assertCredentialsUnchanged(
+        apiKey,
+        revision
+    );
+
+    return {
+        bars: parsePlayerBars(snapshot.data),
+        fetchedAt: snapshot.fetchedAt
+    };
+}
+
+public async getPlayerChain(
+    options: ApiRequestOptions = {
+        forceRefresh: true
+    }
+): Promise<PlayerChainSnapshot> {
+    const apiKey = this.getApiKey();
+
+    const revision =
+        this.getCredentialRevision();
+
+    const snapshot =
+        await this.getPlayerSnapshot(options);
+
+    if (!apiKey) {
+        throw new ApiError(
+            "No API key configured."
+        );
+    }
+
+    this.assertCredentialsUnchanged(
+        apiKey,
+        revision
+    );
+
+    return {
+        chain: parsePlayerChain(snapshot.data),
+        fetchedAt: snapshot.fetchedAt
+    };
+}
 }
