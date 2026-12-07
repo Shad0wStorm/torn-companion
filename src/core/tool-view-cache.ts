@@ -1,4 +1,5 @@
 import type { CompanionTool } from "../types/tools";
+import { disposeComponent } from "../ui/components/component-lifecycle";
 
 interface CachedToolView {
     element: HTMLElement;
@@ -32,12 +33,18 @@ export class ToolViewCache {
     }
 
     public invalidate(toolId: string): void {
-        const view = this.views.get(toolId);
+    const view = this.views.get(toolId);
 
-        view?.element.remove();
-
-        this.views.delete(toolId);
+    if (!view) {
+        return;
     }
+
+    disposeComponent(view.element);
+
+    view.element.remove();
+
+    this.views.delete(toolId);
+}
 
     public invalidateCredentialViews():void {
         for (const [id, view] of this.views) {

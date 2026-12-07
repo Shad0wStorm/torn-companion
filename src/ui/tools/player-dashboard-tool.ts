@@ -1,32 +1,47 @@
-import { CompanionTool } from "../../types/tools";
-import { tornApi } from "../../core/api/api";
-import { ApiError } from "../../core/api/api-error";
-import { createResourceBar } from "../components/resource-bar";
+import type { CompanionTool } from
+    "../../types/tools";
 
-export const playerDashboartdTool: CompanionTool = {
+import type { PlayerDataState } from
+    "../../types/player-state";
+
+import { playerData } from
+    "../../core/player/player-data";
+
+import { createResourceBar } from
+    "../components/resource-bar";
+
+import { bindPlayerState } from
+    "../components/player-state-binding";
+
+import { requireElement } from
+    "../../utils/dom";
+
+export const playerDashboardTool: CompanionTool = {
     id: "player-dashboard",
+
     name: "Player Dashboard",
+
     description: "View your live player resources.",
+
     icon: "📊",
+
     category: "tracker",
+
     requiresCredentials: true,
 
-    render: () => {
+    render(): HTMLElement {
         const container =
             document.createElement("div");
 
         container.innerHTML = `
             <h3>Player Dashboard</h3>
-            <p>
-                View your current torn resources.
-            </p>
+
+            <p>View your current player resources.</p>
 
             <div
                 data-dashboard-status
                 aria-live="polite"
-                >
-                Player data has not been loaded.
-            </div>
+            ></div>
 
             <div data-player-resources></div>
 
@@ -36,118 +51,140 @@ export const playerDashboartdTool: CompanionTool = {
             ></p>
 
             <button
-                type="button"
                 class="tc-full-width"
                 data-action="refresh-player"
-                >
+            >
                 Refresh player data
             </button>
 
             <small>
-                Data is refreshed manually using
-                the official Torn API.
+                Player information is retrieved
+                from the official Torn API.
             </small>
         `;
 
-        const status = 
-            container.querySelector<HTMLDivElement>(
+        const status =
+            requireElement<HTMLDivElement>(
+                container,
                 "[data-dashboard-status]"
-            )!;
-        
-        const resources = 
-            container.querySelector<HTMLDivElement>(
+            );
+
+        const resources =
+            requireElement<HTMLDivElement>(
+                container,
                 "[data-player-resources]"
-            )!;
+            );
 
-        const lastUpdated = 
-            container.querySelector<HTMLParagraphElement>(
+        const lastUpdated =
+            requireElement<HTMLParagraphElement>(
+                container,
                 "[data-last-updated]"
-            )!;
+            );
 
-        const refreshButton = 
-            container.querySelector<HTMLButtonElement>(
+        const refreshButton =
+            requireElement<HTMLButtonElement>(
+                container,
                 '[data-action="refresh-player"]'
-            )!;
+            );
 
-        let isLoading = false;
+        function renderState(
+            state: PlayerDataState
+        ): void {
+            resources.replaceChildren();
 
-        async function refreshPlayer(): Promise<void> {
-            if (isLoading) {
+            lastUpdated.textContent = "";
+
+            status.className = "";
+
+            refreshButton.disabled =
+                state.status === "loading";
+
+            refreshButton.textContent =
+                state.status === "loading"
+                    ? "Loading..."
+                    : "Refresh player data";
+
+            if (state.status === "idle") {
+                status.textContent =
+                    "Player data has not been loaded.";
+
                 return;
             }
 
-            isLoading = true;
+            if (state.status === "loading") {
+                status.textContent =
+                    "Retrieving player data...";
 
-            refreshButton.disabled = true;
-            refreshButton.textContent = "Loading...";
+                status.className = "tc-warning";
 
-            status.textContent = "Retreiving player data...";
+                return;
+            }
 
-            status.className = "tc-warning";
-
-            resources.replaceChildren();
-            lastUpdated.textContent = "";
-
-            try {
-                const snapshot = await tornApi.getPlayerBars();
-
-                const { bars, fetchedAt } =  snapshot;
-
-                resources.replaceChildren(
-                    createResourceBar(
-                        "Energy",
-                        bars.energy,
-                        "energy"
-                    ),
-
-                    createResourceBar(
-                        "Nerve",
-                        bars.nerve,
-                        "nerve"
-                    ),
-
-                    createResourceBar(
-                        "Happy",
-                        bars.happy,
-                        "happy"
-                    ),
-
-                    createResourceBar(
-                        "Life",
-                        bars.life,
-                        "life"
-                    )
-                );
-
-                status.textContent = "Player data retreived successfully.";
-
-                status.className = "tc.positive";
-
-                lastUpdated.textContent = `Last updated: ${
-                    new Date(fetchedAt).toLocaleTimeString()
-                }`;
-            } catch (error) {
-                status.textContent = error instanceof ApiError
-                    ? error.message
-                    : "Unable to retreive player data.";
+            if (!state.bars) {
+                status.textContent =
+                    state.error ??
+                    "Player resources unavailable.";
 
                 status.className = "tc-negative";
-            } finally {
-                isLoading = false;
 
-                refreshButton.disabled = false;
-
-                refreshButton.textContent = "Refresh player data";
+                return;
             }
+
+            const { bars, fetchedAt } =
+                state.bars;
+
+            resources.replaceChildren(
+                createResourceBar(
+                    "Energy",
+                    bars.energy,
+                    "energy"
+                ),
+
+                createResourceBar(
+                    "Nerve",
+                    bars.nerve,
+                    "nerve"
+                ),
+
+                createResourceBar(
+                    "Happy",
+                    bars.happy,
+                    "happy"
+                ),
+
+                createResourceBar(
+                    "Life",
+                    bars.life,
+                    "life"
+                )
+            );
+
+            status.textContent =
+                "Player data retrieved successfully.";
+
+            status.className = "tc-positive";
+
+            lastUpdated.textContent =
+                `Last updated: ${
+                    new Date(fetchedAt)
+                        .toLocaleTimeString()
+                }`;
         }
 
         refreshButton.addEventListener(
             "click",
             () => {
-                void refreshPlayer();
+                void playerData.refresh({
+                    forceRefresh: true
+                });
             }
+        );
+
+        bindPlayerState(
+            container,
+            renderState
         );
 
         return container;
     }
-}
+};

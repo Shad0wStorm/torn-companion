@@ -1,12 +1,23 @@
-import { tornApi } from "../../core/api/api";
-import { ApiError } from "../../core/api/api-error";
-import { apiKeyService } from "../../core/api/credentials";
-import { formatNumber } from "../../utils/formatters";
-import type { PlayerChainSnapshot } from "../../types/torn-api";
-import { requireElement } from "../../utils/dom";
+import { playerData } from
+    "../../core/player/player-data";
+
+import { apiKeyService } from
+    "../../core/api/credentials";
+
+import { bindPlayerState } from
+    "./player-state-binding";
+
+import { formatNumber } from
+    "../../utils/formatters";
+
+import { requireElement } from
+    "../../utils/dom";
+
+import type { PlayerDataState } from
+    "../../types/player-state";
 
 export function createLiveChain(
-    onUseChain: (currentChain: number) => void
+    onUseChain: (current: number) => void
 ): HTMLElement {
     const container =
         document.createElement("section");
@@ -16,12 +27,10 @@ export function createLiveChain(
     container.innerHTML = `
         <h4>Live faction chain</h4>
 
-        <div 
+        <div
             data-chain-status
             aria-live="polite"
-        >
-            Live chain has not been loaded.
-        </div>
+        ></div>
 
         <div
             class="tc-live-chain-value"
@@ -31,7 +40,6 @@ export function createLiveChain(
         <small data-chain-updated></small>
 
         <button
-            type="button"
             class="tc-full-width"
             data-action="refresh-chain"
         >
@@ -39,7 +47,6 @@ export function createLiveChain(
         </button>
 
         <button
-            type="button"
             class="tc-full-width"
             data-action="use-chain"
             disabled
@@ -48,154 +55,199 @@ export function createLiveChain(
         </button>
     `;
 
-    const status = requireElement<HTMLDivElement>(
-        container,
-        "[data-chain-status]"
-    );
+    const status =
+        requireElement<HTMLDivElement>(
+            container,
+            "[data-chain-status]"
+        );
 
-    const value = requireElement<HTMLDivElement>(
-        container,
-        "[data-chain-value]"
-    );
+    const value =
+        requireElement<HTMLDivElement>(
+            container,
+            "[data-chain-value]"
+        );
 
-    const updated = requireElement<HTMLElement>(
-        container,
-        "[data-chain-updated]"
-    );
+    const updated =
+        requireElement<HTMLElement>(
+            container,
+            "[data-chain-updated]"
+        );
 
-    const refreshButton = requireElement<HTMLButtonElement>(
-        container,
-        '[data-action="refresh-chain"]'
-    );
+    const refreshButton =
+        requireElement<HTMLButtonElement>(
+            container,
+            '[data-action="refresh-chain"]'
+        );
 
-    const useButton = requireElement<HTMLButtonElement>(
-        container,
-        '[data-action="use-chain"]'
-    );
+    const useButton =
+        requireElement<HTMLButtonElement>(
+            container,
+            '[data-action="use-chain"]'
+        );
 
-    let snapshot: PlayerChainSnapshot | null = null;
-    let snapshotKey: string | null = null;
-    let isLoading = false;
+    let renderedKey: string | null = null;
 
-    function clearSnapshot(): void {
-        snapshot = null;
-        snapshotKey = null;
+    let renderedRevision: number | null = null;
 
+    function renderState(
+        state: PlayerDataState
+    ): void {
         value.textContent = "";
+
         updated.textContent = "";
 
-        useButton.disabled = true;
-    }
+        status.className = "";
 
-    async function refreshChain(): Promise<void> {
-        if (isLoading) {
+        useButton.disabled = true;
+
+        renderedKey = null;
+
+        renderedRevision = null;
+
+        refreshButton.disabled =
+            state.status === "loading";
+
+        refreshButton.textContent =
+            state.status === "loading"
+                ? "Loading..."
+                : "Refresh live chain";
+
+        if (state.status === "idle") {
+            status.textContent =
+                "Live chain has not been loaded.";
+
             return;
         }
 
-        isLoading = true;
-
-        clearSnapshot();
-
-        refreshButton.disabled = true;
-        refreshButton.textContent = "Loading...";
-
-        status.textContent =
-            "Retrieving live chain...";
-
-        status.className = "tc-warning";
-
-        try {
-            const requestKey =
-                apiKeyService.getKey();
-
-            const result =
-                await tornApi.getPlayerChain();
-
-            if (
-                !requestKey ||
-                requestKey !== apiKeyService.getKey()
-            ) {
-                throw new ApiError(
-                    "Credentials changed. Refresh again."
-                );
-            }
-
-            snapshot = result;
-            snapshotKey = requestKey;
-
-            const { chain, fetchedAt } = result;
-
-            value.textContent =
-                `${formatNumber(chain.current)} / ` +
-                `${formatNumber(chain.maximum)}`;
-
+        if (state.status === "loading") {
             status.textContent =
-                chain.current > 0
-                    ? "Live chain retrieved."
-                    : "No current chain hits.";
+                "Retrieving live chain...";
 
-            status.className = "tc-positive";
+            status.className = "tc-warning";
 
-            updated.textContent =
-                `Last updated: ${new Date(fetchedAt)
-                    .toLocaleTimeString()
-                }`;
+            return;
+        }
 
-            useButton.disabled =
-                chain.current > 100000;
-
-        } catch (error) {
-            clearSnapshot();
-
+        if (!state.chain) {
             status.textContent =
-                error instanceof ApiError
-                    ? error.message
-                    : "Unable to retrieve live chain.";
+                state.error ??
+                "Live chain unavailable.";
 
             status.className = "tc-negative";
 
-        } finally {
-            isLoading = false;
-
-            refreshButton.disabled = false;
-
-            refreshButton.textContent =
-                "Refresh live chain";
+            return;
         }
+
+        try {
+            renderedKey =
+                apiKeyService.getKey();
+
+            renderedRevision =
+                apiKeyService.getRevision();
+        } catch {
+            status.textContent =
+                "Credential storage unavailable.";
+
+            status.className = "tc-negative";
+
+            return;
+        }
+
+        if (!renderedKey) {
+            status.textContent =
+                "No API key configured.";
+
+            status.className = "tc-negative";
+
+            return;
+        }
+
+        const { chain, fetchedAt } =
+            state.chain;
+
+        value.textContent =
+            `${formatNumber(chain.current)} / ${
+                formatNumber(chain.maximum)
+            }`;
+
+        status.textContent =
+            chain.current > 0
+                ? "Live chain retrieved."
+                : "No current chain hits.";
+
+        status.className = "tc-positive";
+
+        updated.textContent =
+            `Last updated: ${
+                new Date(fetchedAt)
+                    .toLocaleTimeString()
+            }`;
+
+        useButton.disabled =
+            chain.current > 100_000;
     }
 
     refreshButton.addEventListener(
         "click",
         () => {
-            void refreshChain();
+            void playerData.refresh({
+                forceRefresh: true
+            });
         }
     );
 
-    useButton.addEventListener("click", () => {
-        if (!snapshot || isLoading) {
-            return;
-        }
+    useButton.addEventListener(
+        "click",
+        () => {
+            const state =
+                playerData.getState();
 
-        try {
             if (
-                snapshotKey !== apiKeyService.getKey()
+                !state.chain ||
+                useButton.disabled ||
+                state.status === "loading"
             ) {
-                throw new ApiError(
-                    "Credentials changed. Refresh again."
-                );
+                return;
             }
 
-            onUseChain(snapshot.chain.current);
+            try {
+                if (
+                    !renderedKey ||
+                    renderedKey !==
+                        apiKeyService.getKey() ||
+                    renderedRevision !==
+                        apiKeyService.getRevision()
+                ) {
+                    playerData.clear();
 
-        } catch {
-            clearSnapshot();
+                    status.textContent =
+                        "Live chain unavailable. Refresh again.";
 
-            status.textContent =
-                "Live chain unavailable. Refresh again.";
+                    status.className =
+                        "tc-negative";
 
-            status.className = "tc-negative";
+                    return;
+                }
+
+                onUseChain(
+                    state.chain.chain.current
+                );
+            } catch {
+                playerData.clear();
+
+                status.textContent =
+                    "Live chain unavailable. Refresh again.";
+
+                status.className =
+                    "tc-negative";
+            }
         }
-    });
+    );
+
+    bindPlayerState(
+        container,
+        renderState
+    );
 
     return container;
 }

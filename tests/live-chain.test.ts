@@ -4,286 +4,388 @@ import {
     describe,
     it,
     expect,
+    vi,
     beforeEach,
-    vi
+    afterEach
 } from "vitest";
 
-import { createLiveChain } from "../src/ui/components/live-chain";
-import { tornApi } from "../src/core/api/api";
-import { apiKeyService } from "../src/core/api/credentials";
-import { ApiError } from "../src/core/api/api-error";
-import { requireElement } from "../src/utils/dom";
+import { createLiveChain } from
+    "../src/ui/components/live-chain";
 
-vi.mock("../src/core/api/api", () => ({
-    tornApi: {
-        getPlayerChain: vi.fn()
-    }
-}));
+import { disposeComponent } from
+    "../src/ui/components/component-lifecycle";
 
-vi.mock("../src/core/api/credentials", () => ({
-    apiKeyService: {
-        getKey: vi.fn()
-    }
-}));
+import { requireElement } from
+    "../src/utils/dom";
 
-const mockGetPlayerChain =
-    vi.mocked(tornApi.getPlayerChain);
+import { playerData } from
+    "../src/core/player/player-data";
 
-const mockGetKey =
-    vi.mocked(apiKeyService.getKey);
+import { apiKeyService } from
+    "../src/core/api/credentials";
 
-const mockSnapshot = {
-    chain: {
-        id: 123,
-        current: 87,
-        maximum: 100
-    },
-    fetchedAt: Date.now()
+import type { PlayerDataState } from
+    "../src/types/player-state";
+
+vi.mock(
+    "../src/core/player/player-data",
+    () => ({
+        playerData: {
+            getState: vi.fn(),
+            subscribe: vi.fn(),
+            refresh: vi.fn(),
+            clear: vi.fn()
+        }
+    })
+);
+
+vi.mock(
+    "../src/core/api/credentials",
+    () => ({
+        apiKeyService: {
+            getKey: vi.fn(),
+            getRevision: vi.fn()
+        }
+    })
+);
+
+const idleState: PlayerDataState = {
+    status: "idle",
+    bars: null,
+    chain: null,
+    error: null
 };
+
+const readyState: PlayerDataState = {
+    status: "partial",
+    bars: null,
+    chain: {
+        fetchedAt: 100_000,
+        chain: {
+            id: 123,
+            current: 87,
+            maximum: 100
+        }
+    },
+    error: null
+};
+
+let currentState: PlayerDataState;
+
+let listener:
+    ((state: PlayerDataState) => void)
+    | undefined;
+
+let elements: HTMLElement[];
+
+const unsubscribe = vi.fn();
+
+function publish(state: PlayerDataState): void {
+    currentState = state;
+
+    listener?.(state);
+}
 
 function setup() {
     const onUseChain = vi.fn();
 
-    const container = createLiveChain(onUseChain);
+    const container =
+        createLiveChain(onUseChain);
 
-    const status = requireElement<HTMLDivElement>(
-        container,
-        "[data-chain-status]"
-    );
-
-    const value = requireElement<HTMLDivElement>(
-        container,
-        "[data-chain-value]"
-    );
-
-    const updated = requireElement<HTMLElement>(
-        container,
-        "[data-chain-updated]"
-    );
-
-    const refreshButton = requireElement<HTMLButtonElement>(
-        container,
-        '[data-action="refresh-chain"]'
-    );
-
-    const useButton = requireElement<HTMLButtonElement>(
-        container,
-        '[data-action="use-chain"]'
-    );
+    elements.push(container);
 
     return {
         container,
-        status,
-        value,
-        updated,
-        refreshButton,
-        useButton,
-        onUseChain
+        onUseChain,
+
+        status: requireElement<HTMLElement>(
+            container,
+            "[data-chain-status]"
+        ),
+
+        value: requireElement<HTMLElement>(
+            container,
+            "[data-chain-value]"
+        ),
+
+        updated: requireElement<HTMLElement>(
+            container,
+            "[data-chain-updated]"
+        ),
+
+        refreshButton:
+            requireElement<HTMLButtonElement>(
+                container,
+                '[data-action="refresh-chain"]'
+            ),
+
+        useButton:
+            requireElement<HTMLButtonElement>(
+                container,
+                '[data-action="use-chain"]'
+            )
     };
 }
 
-describe("Live chain component", () => {
-    beforeEach(() => {
-        vi.resetAllMocks();
+beforeEach(() => {
+    vi.resetAllMocks();
 
-        mockGetKey.mockReturnValue(
-            "1234567890abcdef"
-        );
+    elements = [];
 
-        mockGetPlayerChain.mockResolvedValue(
-            mockSnapshot
-        );
+    currentState = idleState;
+
+    listener = undefined;
+
+    unsubscribe.mockImplementation(() => {
+        listener = undefined;
     });
 
-    it("renders the component", () => {
+    vi.mocked(playerData.getState)
+        .mockImplementation(() => currentState);
+
+    vi.mocked(playerData.subscribe)
+        .mockImplementation(callback => {
+            listener = callback;
+
+            return unsubscribe;
+        });
+
+    vi.mocked(playerData.refresh)
+        .mockResolvedValue(undefined);
+
+    vi.mocked(playerData.clear)
+        .mockImplementation(() => {
+            publish(idleState);
+        });
+
+    vi.mocked(apiKeyService.getKey)
+        .mockReturnValue("1234567890abcdef");
+
+    vi.mocked(apiKeyService.getRevision)
+        .mockReturnValue(0);
+});
+
+afterEach(() => {
+    for (const element of elements) {
+        disposeComponent(element);
+    }
+});
+
+describe("Live Chain", () => {
+    it("renders the live chain component", () => {
         const { container } = setup();
 
-        expect(container.className).toBe(
-            "tc-live-chain"
-        );
+        expect(container.textContent)
+            .toContain("Live faction chain");
     });
 
-    it("renders the required status element", () => {
+    it("shows the initial idle status", () => {
         const { status } = setup();
 
-        expect(status.textContent?.trim()).toBe(
-            "Live chain has not been loaded."
-        );
+        expect(status.textContent)
+            .toContain("has not been loaded");
     });
 
-    it("does not automatically request API data", () => {
+    it("does not automatically request data", () => {
         setup();
 
-        expect(mockGetPlayerChain)
+        expect(playerData.refresh)
             .not.toHaveBeenCalled();
     });
 
-    it("disables the use button initially", () => {
+    it("initially disables the use button", () => {
         const { useButton } = setup();
 
         expect(useButton.disabled).toBe(true);
     });
 
-    it("retrieves live chain data when refreshed", async () => {
-        const { refreshButton, status } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(status.textContent).toBe(
-                "Live chain retrieved."
-            );
-        });
-
-        expect(mockGetPlayerChain)
-            .toHaveBeenCalledTimes(1);
-    });
-
-    it("displays the live chain values", async () => {
-        const { refreshButton, value } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(value.textContent).toBe(
-                "87 / 100"
-            );
-        });
-    });
-
-    it("displays the last updated timestamp", async () => {
-        const { refreshButton, updated } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(updated.textContent).toContain(
-                "Last updated:"
-            );
-        });
-    });
-
-    it("enables the use button after loading", async () => {
-        const { refreshButton, useButton } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(useButton.disabled).toBe(false);
-        });
-    });
-
-    it("passes the current chain to the calculator", async () => {
-        const {
-            refreshButton,
-            useButton,
-            onUseChain
-        } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(useButton.disabled).toBe(false);
-        });
-
-        useButton.click();
-
-        expect(onUseChain).toHaveBeenCalledWith(87);
-    });
-
-    it("handles API errors", async () => {
-        mockGetPlayerChain.mockRejectedValue(
-            new ApiError("API unavailable.")
-        );
-
-        const {
-            refreshButton,
-            status,
-            useButton
-        } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(status.textContent).toBe(
-                "API unavailable."
-            );
-        });
-
-        expect(useButton.disabled).toBe(true);
-        expect(refreshButton.disabled).toBe(false);
-    });
-
-    it("handles an inactive chain", async () => {
-        mockGetPlayerChain.mockResolvedValue({
-            ...mockSnapshot,
-            chain: {
-                id: 0,
-                current: 0,
-                maximum: 0
-            }
-        });
-
-        const {
-            refreshButton,
-            status,
-            value
-        } = setup();
-
-        refreshButton.click();
-
-        await vi.waitFor(() => {
-            expect(status.textContent).toBe(
-                "No current chain hits."
-            );
-        });
-
-        expect(value.textContent).toBe("0 / 0");
-    });
-
-    it("prevents duplicate requests while loading", async () => {
+    it("requests a forced refresh", () => {
         const { refreshButton } = setup();
 
         refreshButton.click();
 
-        expect(refreshButton.disabled).toBe(true);
-
-        refreshButton.click();
-
-        expect(mockGetPlayerChain)
-            .toHaveBeenCalledTimes(1);
-
-        await vi.waitFor(() => {
-            expect(refreshButton.disabled).toBe(false);
-        });
+        expect(playerData.refresh)
+            .toHaveBeenCalledWith({
+                forceRefresh: true
+            });
     });
 
-    it("rejects previously loaded data after credentials change", async () => {
-        const {
-            refreshButton,
-            useButton,
-            onUseChain,
-            status
-        } = setup();
+    it("renders shared chain information", () => {
+        const { value } = setup();
 
-        refreshButton.click();
+        publish(readyState);
 
-        await vi.waitFor(() => {
-            expect(useButton.disabled).toBe(false);
-        });
+        expect(value.textContent)
+            .toBe("87 / 100");
+    });
 
-        mockGetKey.mockReturnValue(
-            "abcdef1234567890"
-        );
+    it("renders previously loaded information", () => {
+        currentState = readyState;
+
+        const { value } = setup();
+
+        expect(value.textContent)
+            .toBe("87 / 100");
+    });
+
+    it("displays the retrieval timestamp", () => {
+        const { updated } = setup();
+
+        publish(readyState);
+
+        expect(updated.textContent)
+            .toContain("Last updated:");
+    });
+
+    it("enables the use button", () => {
+        const { useButton } = setup();
+
+        publish(readyState);
+
+        expect(useButton.disabled).toBe(false);
+    });
+
+    it("passes the chain to the calculator", () => {
+        const { useButton, onUseChain } =
+            setup();
+
+        publish(readyState);
 
         useButton.click();
 
-        expect(onUseChain).not.toHaveBeenCalled();
+        expect(onUseChain)
+            .toHaveBeenCalledWith(87);
+    });
+
+    it("renders API errors", () => {
+        const { status } = setup();
+
+        publish({
+            ...idleState,
+            status: "error",
+            error: "API unavailable."
+        });
+
+        expect(status.textContent)
+            .toBe("API unavailable.");
+    });
+
+    it("handles inactive chains", () => {
+        const { status, value } = setup();
+
+        publish({
+            ...readyState,
+            chain: {
+                fetchedAt: 100_000,
+                chain: {
+                    id: 0,
+                    current: 0,
+                    maximum: 0
+                }
+            }
+        });
+
+        expect(value.textContent).toBe("0 / 0");
+
+        expect(status.textContent)
+            .toBe("No current chain hits.");
+    });
+
+    it("disables refresh during loading", () => {
+        const { refreshButton } = setup();
+
+        publish({
+            ...idleState,
+            status: "loading"
+        });
+
+        expect(refreshButton.disabled)
+            .toBe(true);
+
+        refreshButton.click();
+
+        expect(playerData.refresh)
+            .not.toHaveBeenCalled();
+    });
+
+    it("rejects changed credentials", () => {
+        const {
+            useButton,
+            onUseChain,
+            value
+        } = setup();
+
+        publish(readyState);
+
+        vi.mocked(apiKeyService.getKey)
+            .mockReturnValue(
+                "abcdef1234567890"
+            );
+
+        useButton.click();
+
+        expect(onUseChain)
+            .not.toHaveBeenCalled();
+
+        expect(value.textContent).toBe("");
+
+        expect(playerData.clear)
+            .toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects changed credential revisions", () => {
+        const {
+            useButton,
+            onUseChain
+        } = setup();
+
+        publish(readyState);
+
+        vi.mocked(apiKeyService.getRevision)
+            .mockReturnValue(1);
+
+        useButton.click();
+
+        expect(onUseChain)
+            .not.toHaveBeenCalled();
+    });
+
+    it("clears displayed information", () => {
+        const { value, useButton } = setup();
+
+        publish(readyState);
+
+        publish(idleState);
+
+        expect(value.textContent).toBe("");
 
         expect(useButton.disabled).toBe(true);
+    });
 
-        expect(status.textContent).toBe(
-            "Live chain unavailable. Refresh again."
-        );
+    it("unsubscribes when disposed", () => {
+        const { container } = setup();
+
+        disposeComponent(container);
+
+        expect(unsubscribe)
+            .toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects unsupported chain values", () => {
+        const { useButton } = setup();
+
+        publish({
+            ...readyState,
+            chain: {
+                fetchedAt: 100_000,
+                chain: {
+                    id: 123,
+                    current: 100_001,
+                    maximum: 100_001
+                }
+            }
+        });
+
+        expect(useButton.disabled).toBe(true);
     });
 });
