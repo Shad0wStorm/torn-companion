@@ -49,7 +49,13 @@ describe("Player Bars Parser", () => {
         ).toEqual({
             energy: {
                 current: 125,
-                maximum: 150
+                maximum: 150,
+                regeneration: {
+                    increment: 5,
+                    intervalSeconds: 600,
+                    nextTickSeconds: 120,
+                    fullTimeSeconds: 2520
+                }
             },
 
             nerve: {
@@ -158,5 +164,85 @@ describe("Player Bars Parser", () => {
         ).toThrow(
             "Invalid energy resource information."
         );
+    });
+
+    it("parses resource regeneration information", () => {
+        const resource = {
+            current: 19,
+            maximum: 61,
+            increment: 1,
+            interval: 300,
+            tick_time: 271,
+            full_time: 12571
+        };
+
+        const result = parsePlayerBars({
+            bars: {
+                energy: resource,
+                nerve: resource,
+                happy: resource,
+                life: resource
+            }
+        });
+
+        expect(result.nerve).toEqual({
+            current: 19,
+            maximum: 61,
+            regeneration: {
+                increment: 1,
+                intervalSeconds: 300,
+                nextTickSeconds: 271,
+                fullTimeSeconds: 12571
+            }
+        });
+    });
+
+    it("preserves resources with invalid regeneration information", () => {
+        const resource = {
+            current: 19,
+            maximum: 61,
+            increment: 1,
+            interval: 300,
+            tick_time: -1,
+            full_time: 12571
+        };
+
+        const result = parsePlayerBars({
+            bars: {
+                energy: resource,
+                nerve: resource,
+                happy: resource,
+                life: resource
+            }
+        });
+
+        expect(result.nerve).toEqual({
+            current: 19,
+            maximum: 61
+        });
+    });
+
+    it("accepts zero full time for full resources", () => {
+        const resource = {
+            current: 150,
+            maximum: 150,
+            increment: 5,
+            interval: 600,
+            tick_time: 271,
+            full_time: 0
+        };
+
+        const result = parsePlayerBars({
+            bars: {
+                energy: resource,
+                nerve: resource,
+                happy: resource,
+                life: resource
+            }
+        });
+
+        expect(
+            result.energy.regeneration?.fullTimeSeconds
+        ).toBe(0);
     });
 });

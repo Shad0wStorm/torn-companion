@@ -41,3 +41,16 @@ export interface ApiResponseSnapshot {
 export interface ApiRequestOptions {
     forceRefresh?: boolean;
 }
+
+export interface ResourceRegeneration {
+    increment: number;
+    intervalSeconds: number;
+    nextTickSeconds: number;
+    fullTimeSeconds: number;
+}
+
+export interface PlayerResource {
+    current: number;
+    maximum: number;
+    regeneration?: ResourceRegeneration;
+}

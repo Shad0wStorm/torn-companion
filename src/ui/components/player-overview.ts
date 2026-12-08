@@ -19,6 +19,8 @@ import { requireElement } from
 import type { PlayerDataState } from
     "../../types/player-state";
 
+import { disposeComponent } from "./component-lifecycle";
+
 export function createPlayerOverview(): HTMLElement {
     const container =
         document.createElement("section");
@@ -122,6 +124,7 @@ export function createPlayerOverview(): HTMLElement {
     function renderState(
         state: PlayerDataState
     ): void {
+        disposeComponent(resources);
         resources.replaceChildren();
 
         chainContainer.hidden = true;
@@ -169,31 +172,35 @@ export function createPlayerOverview(): HTMLElement {
         }
 
         if (state.bars) {
-            const { bars } = state.bars;
+            const { bars, fetchedAt } = state.bars;
 
             resources.replaceChildren(
                 createResourceBar(
                     "Energy",
                     bars.energy,
-                    "energy"
+                    "energy",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Nerve",
                     bars.nerve,
-                    "nerve"
+                    "nerve",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Happy",
                     bars.happy,
-                    "happy"
+                    "happy",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Life",
                     bars.life,
-                    "life"
+                    "life",
+                    fetchedAt
                 )
             );
         }

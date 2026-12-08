@@ -15,6 +15,8 @@ import { bindPlayerState } from
 
 import { requireElement } from
     "../../utils/dom";
+import { disposeComponent } from
+    "../components/component-lifecycle";
 
 export const playerDashboardTool: CompanionTool = {
     id: "player-dashboard",
@@ -90,6 +92,8 @@ export const playerDashboardTool: CompanionTool = {
         function renderState(
             state: PlayerDataState
         ): void {
+            disposeComponent(resources);
+
             resources.replaceChildren();
 
             lastUpdated.textContent = "";
@@ -132,30 +136,34 @@ export const playerDashboardTool: CompanionTool = {
 
             const { bars, fetchedAt } =
                 state.bars;
-
+            
             resources.replaceChildren(
                 createResourceBar(
                     "Energy",
                     bars.energy,
-                    "energy"
+                    "energy",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Nerve",
                     bars.nerve,
-                    "nerve"
+                    "nerve",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Happy",
                     bars.happy,
-                    "happy"
+                    "happy",
+                    fetchedAt
                 ),
 
                 createResourceBar(
                     "Life",
                     bars.life,
-                    "life"
+                    "life",
+                    fetchedAt
                 )
             );
 

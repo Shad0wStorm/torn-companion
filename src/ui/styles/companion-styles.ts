@@ -446,6 +446,16 @@ export function injectCompanionStyles(): void {
 #torn-companion-panel .tc-resource-full-time {
     color: #94a3b8;
 }
+    #torn-companion-panel .tc-resource-timers {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #94a3b8;
+}
     `;
 
     document.head.appendChild(style);

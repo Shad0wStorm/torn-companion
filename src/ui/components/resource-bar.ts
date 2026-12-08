@@ -1,15 +1,7 @@
-import type {
-    PlayerResource
-} from "../../types/torn-api";
-
-import {
-    calculateResourceProgress
-} from "../../modules/calculators/resource-calculator";
-
-import {
-    formatNumber,
-    formatPercentage
-} from "../../utils/formatters";
+import type { PlayerResource } from "../../types/torn-api";
+import { calculateResourceProgress } from "../../modules/calculators/resource-calculator";
+import { formatNumber, formatPercentage } from "../../utils/formatters";
+import { createResourceTimers } from "./resource-timers";
 
 export type ResourceColour =
     | "energy"
@@ -20,7 +12,8 @@ export type ResourceColour =
 export function createResourceBar(
     name: string,
     resource: PlayerResource,
-    colour: ResourceColour
+    colour: ResourceColour,
+    fetchedAt?: number
 ): HTMLElement {
     const result =
         calculateResourceProgress(resource);
@@ -110,6 +103,15 @@ export function createResourceBar(
         track,
         details
     );
+
+    if (fetchedAt !== undefined) {
+        container.appendChild(
+            createResourceTimers(
+                resource,
+                fetchedAt
+            )
+        );
+    }
 
     return container;
 }

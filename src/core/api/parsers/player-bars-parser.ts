@@ -1,5 +1,11 @@
-import { ApiError } from "../api-error";
-import type { PlayerBars, PlayerResource } from "../../../types/torn-api";
+import { ApiError } from
+    "../api-error";
+
+import type {
+    PlayerBars,
+    PlayerResource,
+    ResourceRegeneration
+} from "../../../types/torn-api";
 
 function isRecord(
     value: unknown
@@ -9,6 +15,47 @@ function isRecord(
         value !== null &&
         !Array.isArray(value)
     );
+}
+
+function isNonNegativeInteger(
+    value: unknown
+): value is number {
+    return (
+        typeof value === "number" &&
+        Number.isSafeInteger(value) &&
+        value >= 0
+    );
+}
+
+function parseRegeneration(
+    value: Record<string, unknown>
+): ResourceRegeneration | undefined {
+    const increment = value.increment;
+
+    const interval = value.interval;
+
+    const tickTime = value.tick_time;
+
+    const fullTime = value.full_time;
+
+    if (
+        !isNonNegativeInteger(increment) ||
+        !isNonNegativeInteger(interval) ||
+        !isNonNegativeInteger(tickTime) ||
+        !isNonNegativeInteger(fullTime) ||
+        increment === 0 ||
+        interval === 0 ||
+        tickTime > interval
+    ) {
+        return undefined;
+    }
+
+    return {
+        increment,
+        intervalSeconds: interval,
+        nextTickSeconds: tickTime,
+        fullTimeSeconds: fullTime
+    };
 }
 
 function parseResource(
@@ -21,7 +68,9 @@ function parseResource(
         );
     }
 
-    const { current, maximum } = value;
+    const current = value.current;
+
+    const maximum = value.maximum;
 
     if (
         typeof current !== "number" ||
@@ -36,9 +85,15 @@ function parseResource(
         );
     }
 
+    const regeneration =
+        parseRegeneration(value);
+
     return {
         current,
-        maximum
+        maximum,
+        ...(regeneration
+            ? { regeneration }
+            : {})
     };
 }
 
@@ -54,26 +109,24 @@ export function parsePlayerBars(
         );
     }
 
-    const bars = data.bars;
-
     return {
         energy: parseResource(
-            bars.energy,
+            data.bars.energy,
             "energy"
         ),
 
         nerve: parseResource(
-            bars.nerve,
+            data.bars.nerve,
             "nerve"
         ),
 
         happy: parseResource(
-            bars.happy,
+            data.bars.happy,
             "happy"
         ),
 
         life: parseResource(
-            bars.life,
+            data.bars.life,
             "life"
         )
     };
