@@ -419,6 +419,33 @@ export function injectCompanionStyles(): void {
     font-size: 12px;
     margin-top: 10px;
 }
+
+#torn-companion-panel .tc-countdown {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #cbd5e1;
+}
+
+#torn-companion-panel .tc-countdown-complete {
+    color: #94a3b8;
+}
+
+#torn-companion-panel .tc-resource-timers {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 4px;
+}
+
+#torn-companion-panel .tc-resource-next-tick {
+    color: #86efac;
+}
+
+#torn-companion-panel .tc-resource-full-time {
+    color: #94a3b8;
+}
     `;
 
     document.head.appendChild(style);
