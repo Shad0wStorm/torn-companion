@@ -345,10 +345,12 @@ describe("Credential-bound player cache", () => {
     });
 
     it("clears stored snapshots on invalidation", async () => {
-        const { service, storage } =
+        const { service, storage, setConsent } =
             createService(
                 createPlayerSnapshot()
             );
+
+        setConsent(false);
 
         expect(
             await service.invalidate()
@@ -660,6 +662,88 @@ describe("Credential-bound player cache", () => {
 
         expect(storage.read)
             .not.toHaveBeenCalled();
+
+        expect(storage.remove)
+            .not.toHaveBeenCalled();
+    });
+
+    it("preserves a snapshot with current consent", async () => {
+        const {
+            service,
+            storage
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        expect(
+            await service.invalidate()
+        ).toBe(true);
+
+        expect(storage.remove)
+            .not.toHaveBeenCalled();
+    });
+
+    it("removes snapshots when consent is revoked", async () => {
+        const {
+            service,
+            storage,
+            setConsent
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        setConsent(false);
+
+        expect(
+            await service.invalidate()
+        ).toBe(true);
+
+        expect(storage.remove)
+            .toHaveBeenCalled();
+    });
+
+    it("removes snapshots belonging to replaced credentials", async () => {
+        const {
+            service,
+            storage,
+            setKey
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        setKey("test-key-b");
+
+        expect(
+            await service.invalidate()
+        ).toBe(true);
+
+        expect(storage.remove)
+            .toHaveBeenCalled();
+    });
+
+    it("rechecks consent when queued invalidation executes", async () => {
+        const {
+            service,
+            storage,
+            lock,
+            setConsent
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        setConsent(false);
+
+        lock.runExclusive = async <T>(
+            action: () => T
+        ): Promise<T | null> => {
+            setConsent(true);
+
+            return action();
+        };
+
+        expect(
+            await service.invalidate()
+        ).toBe(true);
 
         expect(storage.remove)
             .not.toHaveBeenCalled();

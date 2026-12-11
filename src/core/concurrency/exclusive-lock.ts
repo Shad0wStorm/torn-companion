@@ -8,7 +8,8 @@ export class BrowserExclusiveLock
     implements ExclusiveLock {
 
     constructor(
-        private readonly name: string
+        private readonly name: string,
+        private readonly waitForLock = false
     ) {}
 
     public async runExclusive<T>(
@@ -26,7 +27,7 @@ export class BrowserExclusiveLock
                 this.name,
                 {
                     mode: "exclusive",
-                    ifAvailable: true
+                    ifAvailable: !this.waitForLock
                 },
                 (lock) => {
                     if (!lock) {

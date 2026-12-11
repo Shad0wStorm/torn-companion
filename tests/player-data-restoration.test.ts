@@ -388,4 +388,114 @@ describe("Player data restoration", () => {
             })
         ).toBe(false);
     });
+
+    it("retains fresh cached information", async () => {
+        const { service } = createService();
+
+        await service.restore(
+            async () => createCachedSnapshot()
+        );
+
+        expect(
+            service.expireCachedData(
+                TEST_TIMESTAMP + 10000
+            )
+        ).toBe(false);
+
+        expect(service.getState().origin)
+            .toBe("cache");
+    });
+
+    it("retains stale but unexpired information", async () => {
+        const { service } = createService();
+
+        await service.restore(
+            async () => createCachedSnapshot()
+        );
+
+        expect(
+            service.expireCachedData(
+                TEST_TIMESTAMP + 299999
+            )
+        ).toBe(false);
+
+        expect(service.getState().status)
+            .toBe("ready");
+    });
+
+    it("clears cached information at the expiry boundary", async () => {
+        const { service } = createService();
+
+        await service.restore(
+            async () => createCachedSnapshot()
+        );
+
+        expect(
+            service.expireCachedData(
+                TEST_TIMESTAMP + 300000
+            )
+        ).toBe(true);
+
+        expect(service.getState().status)
+            .toBe("idle");
+
+        expect(service.getState().bars)
+            .toBeNull();
+
+        expect(service.getState().chain)
+            .toBeNull();
+    });
+
+    it("notifies subscribers when cached data expires", async () => {
+        const { service } = createService();
+
+        await service.restore(
+            async () => createCachedSnapshot()
+        );
+
+        const listener = vi.fn();
+
+        const unsubscribe =
+            service.subscribe(listener);
+
+        service.expireCachedData(
+            TEST_TIMESTAMP + 300000
+        );
+
+        expect(listener).toHaveBeenCalledWith(
+            expect.objectContaining({
+                status: "idle",
+                bars: null,
+                chain: null
+            })
+        );
+
+        unsubscribe();
+    });
+
+    it("does not expire live player information", async () => {
+        const { service } = createService();
+
+        await service.refresh();
+
+        expect(
+            service.expireCachedData(
+                TEST_TIMESTAMP + 600000
+            )
+        ).toBe(false);
+
+        expect(service.getState().origin)
+            .toBe("live");
+    });
+
+    it("does nothing when player data is idle", () => {
+        const { service } = createService();
+
+        expect(
+            service.expireCachedData()
+        ).toBe(false);
+
+        expect(service.getState().status)
+            .toBe("idle");
+    });
 });

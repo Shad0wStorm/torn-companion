@@ -7,13 +7,15 @@ import { automaticRetrieval, AUTOMATIC_RETRIEVAL_STORAGE } from './api/automatic
 import { playerData } from './player/player-data';
 import { playerCache } from './player/cache/player-cache';
 import { subscribePlayerCacheConsent } from './player/cache/player-cache-consent';
+import { clock } from './time/clock';
 
 export class Application {
     private initialised = false;
 
     private startupGeneration = 0;
-    private unsubscribeCacheContent: (() => void)| null = null;
+    private unsubscribeCacheContent: (() => void) | null = null;
     private unsubscribeAutomatic: (() => void) | null = null;
+    private unsubscribeCacheExpiry: (() => void) | null = null;
 
     private automaticListenerId:
         number | null = null;
@@ -88,6 +90,11 @@ export class Application {
         this.initialised = true;
         const generation = ++this.startupGeneration;
 
+        this.unsubscribeCacheExpiry =
+            clock.subscribe(() => {
+                playerData.expireCachedData();
+            });
+
         void this.initialisePlayerData(generation);
 
         logger.info("Application initialisation complete.");
@@ -115,6 +122,9 @@ export class Application {
         this.unsubscribeAutomatic?.();
 
         this.unsubscribeAutomatic = null;
+
+        this.unsubscribeCacheExpiry?.();
+        this.unsubscribeCacheExpiry = null;
 
         playerData.clear();
 
@@ -144,7 +154,7 @@ export class Application {
         logger.info("Application destroyed.");
     }
 
-    private async initialisePlayerData( generation: number): Promise<void> {
+    private async initialisePlayerData(generation: number): Promise<void> {
         try {
             await playerData.restore(
                 () => playerCache.load()

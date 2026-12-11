@@ -67,6 +67,12 @@ const cacheLock =
         "torn-companion:player-snapshot-lock"
     );
 
+const cacheMaintenanceLock =
+    new BrowserExclusiveLock(
+        "torn-componaion:player-snapshot-lock",
+        true
+    );
+
 export const playerCache =
     new CredentialBoundCache({
         credentials: apiKeyService,
@@ -82,7 +88,10 @@ export const playerCache =
 
         cache: snapshotCache,
 
-        lock: cacheLock
+        lock: cacheLock,
+
+        maintenanceLock:
+            cacheMaintenanceLock
     });
 
 apiKeyService.subscribe(() => {

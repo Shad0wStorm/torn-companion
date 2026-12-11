@@ -9,7 +9,7 @@ import { PLAYER_CACHE_POLICIES } from
 import { sanitisePlayerSnapshot } from "./player-snapshot-sanitiser";
 
 export function getSnapshotAge(
-    snapshot: PersistentPlayerSnapshot,
+    snapshot: Pick<PersistentPlayerSnapshot, "bars" | "chain">,
     now: number = Date.now()
 ): number {
     const barsFetchedAt =
@@ -231,6 +231,34 @@ export class PlayerSnapshotCache {
             this.storage.remove();
 
             return true;
+        } catch {
+            return false;
+        }
+    }
+
+    public clearUnless(
+        preserve: (
+            snapshot: PersistentPlayerSnapshot
+        ) => boolean
+    ): boolean {
+        try {
+            const stored =this.storage.read();
+
+            if (
+                stored === null ||
+                stored === undefined
+            ) {
+                return true;
+            }
+
+            if (
+                isPersistentPlayerSnapshot(stored) &&
+                preserve(stored)
+            ) {
+                return true;
+            }
+
+            return this.clear();
         } catch {
             return false;
         }

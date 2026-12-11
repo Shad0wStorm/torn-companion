@@ -43,6 +43,8 @@ export interface CredentialBoundCacheDependencies {
     hasConsent(): Promise<boolean>;
     hasCurrentConsent(fingerprint: string): boolean;
 
+    maintenanceLock?: ExclusiveLock;
+
     cache: PlayerSnapshotCache;
 
     lock: ExclusiveLock;
@@ -238,23 +240,27 @@ export class CredentialBoundCache {
     }
 
     public async invalidate(): Promise<boolean> {
-        this.generation++;
+        const generation = ++this.generation;
 
-        const generation = this.generation;
+        const lock =
+            this.dependencies.maintenanceLock ??
+            this.dependencies.lock;
 
         try {
-            const result =
-                await this.dependencies.lock.runExclusive(
-                    () => {
-                        if (
-                            generation !== this.generation
-                        ) {
-                            return false;
-                        }
+            const result = await lock.runExclusive(() => {
+                if (generation !== this.generation) {
+                    return false;
+                }
 
-                        return this.dependencies.cache.clear();
+                return this.dependencies.cache.clearUnless(
+                    (snapshot) => {
+                        return this.dependencies
+                            .hasCurrentConsent(
+                                snapshot.credentialFingerprint
+                            );
                     }
                 );
+            });
 
             return result === true;
         } catch {

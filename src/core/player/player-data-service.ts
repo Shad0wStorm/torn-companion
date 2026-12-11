@@ -309,6 +309,39 @@ export class PlayerDataService {
         }
     }
 
+    public expireCachedData(
+        now: number = Date.now()
+    ): boolean {
+        if (
+            this.state.origin !== "cache" ||
+            !this.state.bars ||
+            !this.state.chain
+        ) {
+            return false;
+        }
+
+        try {
+            const ageMs = getSnapshotAge(
+                {
+                    bars: this.state.bars,
+                    chain: this.state.chain
+                },
+                now
+            );
+
+            if (
+                getSnapshotFreshness(ageMs) !== "expired"
+            ) {
+                return false;
+            }
+        } catch {
+            // Invalid timestamps must not remain visible.
+        }
+
+        this.clear();
+        return true;
+    }
+
     public clear(): void {
         this.generation++;
 
