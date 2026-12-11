@@ -4,12 +4,16 @@ import { createCompanionPanel, removeCompanionPanel } from "../ui/components/com
 import { credentialMonitor } from './api/credentials';
 import { playerRefreshScheduler } from './player/player-refresh';
 import { automaticRetrieval, AUTOMATIC_RETRIEVAL_STORAGE } from './api/automatic-retrieval';
+import { playerData } from './player/player-data';
+import { playerCache } from './player/cache/player-cache';
+import { subscribePlayerCacheConsent } from './player/cache/player-cache-consent';
 
 export class Application {
     private initialised = false;
 
-    private unsubscribeAutomatic:
-        (() => void) | null = null;
+    private startupGeneration = 0;
+    private unsubscribeCacheContent: (() => void)| null = null;
+    private unsubscribeAutomatic: (() => void) | null = null;
 
     private automaticListenerId:
         number | null = null;
@@ -71,8 +75,20 @@ export class Application {
             );
         }
 
+        this.unsubscribeCacheContent =
+            subscribePlayerCacheConsent((enabled) => {
+                if (
+                    !enabled &&
+                    playerData.getState().origin === "cache"
+                ) {
+                    playerData.clear();
+                }
+            });
+
         this.initialised = true;
-        playerRefreshScheduler.start();
+        const generation = ++this.startupGeneration;
+
+        void this.initialisePlayerData(generation);
 
         logger.info("Application initialisation complete.");
     }
@@ -94,9 +110,13 @@ export class Application {
 
         playerRefreshScheduler.stop();
 
+        this.startupGeneration++;
+
         this.unsubscribeAutomatic?.();
 
         this.unsubscribeAutomatic = null;
+
+        playerData.clear();
 
         document.removeEventListener(
             "visibilitychange",
@@ -122,5 +142,21 @@ export class Application {
         this.initialised = false;
 
         logger.info("Application destroyed.");
+    }
+
+    private async initialisePlayerData( generation: number): Promise<void> {
+        try {
+            await playerData.restore(
+                () => playerCache.load()
+            );
+        } catch {
+            logger.warn("Unable to restore cached player data.");
+        }
+
+        if (!this.initialised || generation !== this.startupGeneration) {
+            return;
+        }
+
+        playerRefreshScheduler.start();
     }
 }

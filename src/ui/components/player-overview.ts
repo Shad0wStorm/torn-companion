@@ -21,6 +21,8 @@ import type { PlayerDataState } from
 
 import { disposeComponent } from "./component-lifecycle";
 
+import { createCachedDataIndicator } from "./cached-data-indicator";
+
 export function createPlayerOverview(): HTMLElement {
     const container =
         document.createElement("section");
@@ -169,6 +171,12 @@ export function createPlayerOverview(): HTMLElement {
             status.className = "tc-negative";
 
             return;
+        }
+
+        if (state.origin === "cache") {
+            resources.appendChild(
+                createCachedDataIndicator(state)
+            )
         }
 
         if (state.bars) {

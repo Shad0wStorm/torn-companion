@@ -1,0 +1,264 @@
+import type {
+    PlayerBarsSnapshot,
+    PlayerChainSnapshot
+} from "../../../types/torn-api";
+
+import type {
+    CachedPlayerSnapshot
+} from "../../../types/player-state";
+
+import type {
+    ExclusiveLock
+} from "../../concurrency/exclusive-lock";
+
+import {
+    PlayerSnapshotCache
+} from "./player-snapshot-cache";
+
+import {
+    PLAYER_CACHE_POLICIES
+} from "./player-cache-policies";
+
+export interface CacheCredentials {
+    getKey(): string | null;
+
+    getRevision(): number;
+}
+
+export interface CacheCredentialContext {
+    readonly fingerprint: string;
+
+    readonly revision: number;
+
+    readonly generation: number;
+}
+
+export interface CredentialBoundCacheDependencies {
+    credentials: CacheCredentials;
+
+    fingerprint(
+        credential: string
+    ): Promise<string>;
+
+    hasConsent(): Promise<boolean>;
+    hasCurrentConsent(fingerprint: string): boolean;
+
+    cache: PlayerSnapshotCache;
+
+    lock: ExclusiveLock;
+}
+
+export class CredentialBoundCache {
+    private generation = 0;
+
+    private readonly contexts =
+        new WeakMap<CacheCredentialContext, string>();
+
+    constructor(
+        private readonly dependencies:
+            CredentialBoundCacheDependencies
+    ) { }
+
+    public async captureContext():
+        Promise<CacheCredentialContext | null> {
+
+        try {
+            const key =
+                this.dependencies.credentials.getKey();
+
+            const revision =
+                this.dependencies.credentials.getRevision();
+
+            const generation = this.generation;
+
+            if (!key) {
+                return null;
+            }
+
+            if (
+                !await this.dependencies.hasConsent()
+            ) {
+                return null;
+            }
+
+            const fingerprint =
+                await this.dependencies.fingerprint(key);
+
+            const context: CacheCredentialContext =
+                Object.freeze({
+                    fingerprint,
+                    revision,
+                    generation
+                });
+
+            this.contexts.set(context, key);
+
+            if (!this.canAccess(context)) {
+                return null;
+            }
+
+            return context;
+        } catch {
+            return null;
+        }
+    }
+
+    private isCurrent(
+        context: CacheCredentialContext
+    ): boolean {
+        try {
+            const originalKey =
+                this.contexts.get(context);
+
+            return (
+                originalKey !== undefined &&
+
+                originalKey ===
+                this.dependencies.credentials.getKey() &&
+
+                context.revision ===
+                this.dependencies.credentials.getRevision() &&
+
+                context.generation === this.generation
+            );
+        } catch {
+            return false;
+        }
+    }
+
+    private canAccess(
+        context: CacheCredentialContext
+    ): boolean {
+        try {
+            return (
+                this.isCurrent(context) &&
+
+                this.dependencies.hasCurrentConsent(
+                    context.fingerprint
+                )
+            );
+        } catch {
+            return false;
+        }
+    }
+
+    public async load():
+        Promise<CachedPlayerSnapshot | null> {
+
+        try {
+            const context =
+                await this.captureContext();
+
+            if (!context) {
+                return null;
+            }
+
+            if (
+                !await this.dependencies.hasConsent()
+            ) {
+                return null;
+            }
+
+            const result =
+                await this.dependencies.lock.runExclusive(
+                    () => {
+                        if (!this.canAccess(context)) {
+                            return null;
+                        }
+
+                        if (!this.dependencies.cache.prune()) {
+                            return null;
+                        }
+
+                        return this.dependencies.cache.load(
+                            context.fingerprint
+                        );
+                    }
+                );
+
+            if (
+                !await this.dependencies.hasConsent() ||
+                !this.canAccess(context)
+            ) {
+                return null;
+            }
+
+            return result;
+        } catch {
+            return null;
+        }
+    }
+
+    public async save(
+        context: CacheCredentialContext,
+
+        bars: PlayerBarsSnapshot,
+
+        chain: PlayerChainSnapshot
+    ): Promise<boolean> {
+        try {
+            if (!this.canAccess(context)) {
+                return false;
+            }
+
+            if (
+                !await this.dependencies.hasConsent()
+            ) {
+                return false;
+            }
+
+            const result =
+                await this.dependencies.lock.runExclusive(
+                    () => {
+                        if (!this.canAccess(context)) {
+                            return false;
+                        }
+
+                        return this.dependencies.cache.save({
+                            schemaVersion:
+                                PLAYER_CACHE_POLICIES.SCHEMA_VERSION,
+
+                            credentialFingerprint:
+                                context.fingerprint,
+
+                            bars,
+
+                            chain
+                        });
+                    }
+                );
+
+            return (
+                result === true &&
+                this.canAccess(context)
+            );
+        } catch {
+            return false;
+        }
+    }
+
+    public async invalidate(): Promise<boolean> {
+        this.generation++;
+
+        const generation = this.generation;
+
+        try {
+            const result =
+                await this.dependencies.lock.runExclusive(
+                    () => {
+                        if (
+                            generation !== this.generation
+                        ) {
+                            return false;
+                        }
+
+                        return this.dependencies.cache.clear();
+                    }
+                );
+
+            return result === true;
+        } catch {
+            return false;
+        }
+    }
+}

@@ -12,6 +12,8 @@ export type PlayerDataStatus =
     | "partial"
     | "error";
 
+export type PlayerDataOrigin = "live" | "cache";
+
 export interface PlayerDataState {
     status: PlayerDataStatus;
 
@@ -25,4 +27,32 @@ export interface PlayerDataState {
         action: ApiErrorAction;
         code?: number;
     };
+
+    origin?: PlayerDataOrigin;
 }
+
+export interface PersistentPlayerSnapshot {
+    schemaVersion: number;
+
+    credentialFingerprint: string;
+
+    bars: PlayerBarsSnapshot;
+
+    chain: PlayerChainSnapshot;
+}
+
+export type PlayerSnapshotFreshness = 
+    | "fresh"
+    | "stale"
+    | "expired";
+
+export interface CachedPlayerSnapshot {
+    snapshot: PersistentPlayerSnapshot;
+
+    freshness: Exclude<
+        PlayerSnapshotFreshness,
+        "expired"
+        >;
+        
+    ageMs: number;
+};

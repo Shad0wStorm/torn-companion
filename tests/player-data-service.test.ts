@@ -118,7 +118,9 @@ describe("PlayerDataService", () => {
             status: "ready",
             bars,
             chain,
-            error: null
+            error: null,
+            origin: "live",
+            failure: undefined
         });
     });
 

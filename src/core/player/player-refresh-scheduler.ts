@@ -41,7 +41,7 @@ export class PlayerRefreshScheduler {
 
         private readonly now:
             () => number = () => Date.now()
-    ) {}
+    ) { }
 
     public start(): void {
         if (this.running) {
@@ -107,14 +107,11 @@ export class PlayerRefreshScheduler {
             clearTimeout(this.timer);
         }
 
-        this.timer = setTimeout(
-            () => {
-                this.timer = null;
+        this.timer = setTimeout(() => {
+            this.timer = null;
 
-                void this.tick();
-            },
-            API_POLICIES.PLAYER_REFRESH_INTERVAL_MS
-        );
+            void this.tick();
+        }, API_POLICIES.PLAYER_SCHEDULER_CHECK_INTERVAL_MS);
     }
 
     private suspend(): void {
@@ -143,26 +140,26 @@ export class PlayerRefreshScheduler {
             if (state.status === "loading") {
                 return;
             }
-if (
-    state.status === "ready" &&
-    state.bars &&
-    state.chain
-) {
-    const oldestSnapshot = Math.min(
-        state.bars.fetchedAt,
-        state.chain.fetchedAt
-    );
+            if (
+                state.status === "ready" &&
+                state.bars &&
+                state.chain
+            ) {
+                const oldestSnapshot = Math.min(
+                    state.bars.fetchedAt,
+                    state.chain.fetchedAt
+                );
 
-    const age =
-        this.now() - oldestSnapshot;
+                const age =
+                    this.now() - oldestSnapshot;
 
-    if (
-        age >= 0 &&
-        age < API_POLICIES.PLAYER_REFRESH_INTERVAL_MS
-    ) {
-        return;
-    }
-}
+                if (
+                    age >= 0 &&
+                    age < API_POLICIES.PLAYER_REFRESH_INTERVAL_MS
+                ) {
+                    return;
+                }
+            }
             const acquired =
                 await this.dependencies.acquireBudget();
 
@@ -173,7 +170,7 @@ if (
             ) {
                 return;
             }
-
+            const requestStartedAt = this.now();
             await this.dependencies.refresh();
 
             if (generation !== this.generation) {
@@ -211,7 +208,7 @@ if (
                 API_POLICIES.INITIAL_RETRY_DELAY_MS;
 
             this.nextAllowedAt =
-                this.now() +
+                requestStartedAt +
                 API_POLICIES.PLAYER_REFRESH_INTERVAL_MS;
 
         } catch {

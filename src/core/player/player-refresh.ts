@@ -36,21 +36,34 @@ export const playerRefreshScheduler =
             const revision =
                 apiKeyService.getRevision();
 
-            if (
-                !key ||
-                !await hasAutomaticRetrievalConsent()
-            ) {
+            if (!key) {
+                return false;
+            }
+
+            const consentValid =
+                await hasAutomaticRetrievalConsent();
+
+            if (!consentValid) {
                 return false;
             }
 
             const acquired =
                 await automaticRequestBudget.tryAcquire();
 
+            if (!acquired) {
+                return false;
+            }
+
+            const consentStillValid =
+                await hasAutomaticRetrievalConsent();
+
+            const credentialsUnchanged =
+                key === apiKeyService.getKey() &&
+                revision === apiKeyService.getRevision();
+
             if (
-                !acquired ||
-                !await hasAutomaticRetrievalConsent() ||
-                key !== apiKeyService.getKey() ||
-                revision !== apiKeyService.getRevision()
+                !consentStillValid ||
+                !credentialsUnchanged
             ) {
                 return false;
             }

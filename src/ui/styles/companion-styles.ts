@@ -456,6 +456,48 @@ export function injectCompanionStyles(): void {
     font-size: 12px;
     color: #94a3b8;
 }
+    #torn-companion-panel .tc-cache-settings {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #475569;
+}
+
+#torn-companion-panel .tc-cache-settings h4 {
+    margin: 0 0 12px;
+}
+
+#torn-companion-panel .tc-cache-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+#torn-companion-panel .tc-cache-option input {
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: #22c55e;
+}
+
+#torn-companion-panel .tc-cache-settings p {
+    font-size: 13px;
+    margin: 8px 0;
+}
+
+#torn-companion-panel .tc-cache-settings small {
+    display: block;
+    color: #94a3b8;
+    line-height: 1.5;
+}
+
+#torn-companion-panel .tc-cache-option:has(input:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
     `;
 
     document.head.appendChild(style);

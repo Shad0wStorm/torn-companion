@@ -133,6 +133,25 @@ export async function hasAutomaticRetrievalConsent():
     }
 }
 
+export function hasCurrentAutomaticRetrievalConsent(
+    fingerprint: string
+): boolean {
+    try {
+        return (
+            automaticRetrieval.isEnabled() &&
+
+            /^[a-f0-9]{64}$/.test(fingerprint) &&
+
+            GM_getValue<unknown>(
+                CONSENT_STORAGE,
+                null
+            ) === fingerprint
+        );
+    } catch {
+        return false;
+    }
+}
+
 apiKeyService.subscribe(() => {
     automaticRetrieval.revoke();
 });

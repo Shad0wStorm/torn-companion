@@ -11,10 +11,14 @@ import type {
 } from "../../types/torn-api";
 
 import type {
-    PlayerDataState
+    PlayerDataState,
+    CachedPlayerSnapshot
 } from "../../types/player-state";
 
 import { getApiErrorAction } from "../api/api-error-policy";
+import { getSnapshotAge, getSnapshotFreshness } from "./cache/player-snapshot-cache";
+import { isPersistentPlayerSnapshot } from "./cache/player-snapshot-validator";
+import type { CacheCredentialContext } from "./cache/credential-bound-cache";
 
 export interface PlayerDataSource {
     getPlayerBars(
@@ -35,6 +39,17 @@ function createInitialState(): PlayerDataState {
     };
 }
 
+export interface PlayerDataPersistence {
+    captureContext():
+        Promise<CacheCredentialContext | null>;
+
+    save(
+        context: CacheCredentialContext,
+        bars: PlayerBarsSnapshot,
+        chain: PlayerChainSnapshot
+    ): Promise<boolean>;
+}
+
 export class PlayerDataService {
     private state = createInitialState();
 
@@ -47,8 +62,10 @@ export class PlayerDataService {
     private generation = 0;
 
     constructor(
-        private readonly source: PlayerDataSource
-    ) {}
+        private readonly source: PlayerDataSource,
+
+        private readonly persistence?: PlayerDataPersistence
+    ) { }
 
     public getState(): PlayerDataState {
         return structuredClone(this.state);
@@ -68,6 +85,73 @@ export class PlayerDataService {
         this.state = state;
 
         this.changes.emit(this.getState());
+    }
+
+    public async restore(
+        loadSnapshot: () => Promise<CachedPlayerSnapshot | null>
+    ): Promise<boolean> {
+        const generation = this.generation;
+
+        if (
+            this.pending ||
+            this.state.status !== "idle"
+        ) {
+            return false;
+        }
+
+        try {
+            const cached = await loadSnapshot();
+
+            if (!cached) {
+                return false;
+            }
+
+            if (
+                generation !== this.generation ||
+                this.pending ||
+                this.state.status !== "idle"
+            ) {
+                return false;
+            }
+
+            if (
+                !isPersistentPlayerSnapshot(
+                    cached.snapshot
+                )
+            ) {
+                return false;
+            }
+
+            const ageMs = getSnapshotAge(
+                cached.snapshot
+            );
+
+            if (
+                getSnapshotFreshness(ageMs) === "expired"
+            ) {
+                return false;
+            }
+
+            this.updateState({
+                status: "ready",
+
+                bars: structuredClone(
+                    cached.snapshot.bars
+                ),
+
+                chain: structuredClone(
+                    cached.snapshot.chain
+                ),
+
+                error: null,
+
+                origin: "cache"
+            });
+
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     public refresh(
@@ -114,6 +198,21 @@ export class PlayerDataService {
         options: ApiRequestOptions,
         generation: number
     ): Promise<void> {
+        let cacheContext: CacheCredentialContext | null = null;
+
+        if (this.persistence) {
+            try {
+                cacheContext =
+                    await this.persistence.captureContext();
+            } catch {
+                // Persistence must not prevent live retrieval.
+            }
+        }
+
+        if (generation !== this.generation) {
+            return;
+        }
+
         const results = await Promise.allSettled([
             Promise.resolve().then(() =>
                 this.source.getPlayerBars(options)
@@ -154,38 +253,60 @@ export class PlayerDataService {
                 : null;
 
         const failures = results.filter(
-    result => result.status === "rejected"
-);
+            result => result.status === "rejected"
+        );
 
-const selectedFailure =
-    failures.find(
-        result =>
-            getApiErrorAction(result.reason) === "stop"
-    ) ?? failures[0];
+        const selectedFailure =
+            failures.find(
+                result =>
+                    getApiErrorAction(result.reason) === "stop"
+            ) ?? failures[0];
 
-const reason = selectedFailure?.reason;
+        const reason = selectedFailure?.reason;
 
-this.updateState({
-    status: bars && chain
-        ? "ready"
-        : bars || chain
-            ? "partial"
-            : "error",
+        this.updateState({
+            status: bars && chain
+                ? "ready"
+                : bars || chain
+                    ? "partial"
+                    : "error",
 
-    bars,
-    chain,
-    error,
+            bars,
+            chain,
+            error,
 
-    failure: selectedFailure
-        ? {
-            action: getApiErrorAction(reason),
+            origin: bars || chain ? "live" : undefined,
 
-            code: reason instanceof ApiError
-                ? reason.code
+            failure: selectedFailure
+                ? {
+                    action: getApiErrorAction(reason),
+
+                    code: reason instanceof ApiError
+                        ? reason.code
+                        : undefined
+                }
                 : undefined
+
+        });
+
+        if (
+            generation === this.generation &&
+            this.persistence &&
+            cacheContext &&
+            bars &&
+            chain
+        ) {
+            try {
+                await this.persistence.save(
+                    cacheContext,
+                    bars,
+                    chain
+                );
+            } catch {
+                // Live player data remains available
+                // even if persistent storage fails.
+            }
         }
-        : undefined
-});
     }
 
     public clear(): void {
