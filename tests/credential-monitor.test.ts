@@ -12,7 +12,7 @@ import {
 
 import {
     CredentialMonitor
-} from "../src/core/api/credential-monitor.ts"
+} from "../src/core/api/credential-monitor"
 
 import type {
     CredentialStorageListener

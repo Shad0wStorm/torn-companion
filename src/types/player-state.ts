@@ -36,6 +36,8 @@ export interface PersistentPlayerSnapshot {
 
     credentialFingerprint: string;
 
+    consentGrantId: string;
+
     bars: PlayerBarsSnapshot;
 
     chain: PlayerChainSnapshot;

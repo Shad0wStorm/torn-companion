@@ -88,13 +88,19 @@ export class PlayerDataService {
     }
 
     public async restore(
-        loadSnapshot: () => Promise<CachedPlayerSnapshot | null>
+        loadSnapshot: () => Promise<CachedPlayerSnapshot | null>,
+        allowNewer: boolean = false,
+        canApply: (snapshot: CachedPlayerSnapshot) => boolean =
+            () => true
     ): Promise<boolean> {
         const generation = this.generation;
 
         if (
             this.pending ||
-            this.state.status !== "idle"
+            (
+                !allowNewer &&
+                this.state.status !== "idle"
+            )
         ) {
             return false;
         }
@@ -109,7 +115,10 @@ export class PlayerDataService {
             if (
                 generation !== this.generation ||
                 this.pending ||
-                this.state.status !== "idle"
+                (
+                    !allowNewer &&
+                    this.state.status !== "idle"
+                )
             ) {
                 return false;
             }
@@ -129,6 +138,38 @@ export class PlayerDataService {
             if (
                 getSnapshotFreshness(ageMs) === "expired"
             ) {
+                return false;
+            }
+
+            if (allowNewer) {
+                const incomingBars =
+                    cached.snapshot.bars.fetchedAt;
+
+                const incomingChain =
+                    cached.snapshot.chain.fetchedAt;
+
+                const currentBars =
+                    this.state.bars?.fetchedAt ?? -1;
+
+                const currentChain =
+                    this.state.chain?.fetchedAt ?? -1;
+
+                if (
+                    incomingBars < currentBars ||
+                    incomingChain < currentChain
+                ) {
+                    return false;
+                }
+
+                if (
+                    incomingBars === currentBars &&
+                    incomingChain === currentChain
+                ) {
+                    return false;
+                }
+            }
+
+            if (!canApply(cached)) {
                 return false;
             }
 
@@ -307,6 +348,16 @@ export class PlayerDataService {
                 // even if persistent storage fails.
             }
         }
+    }
+
+    public clearCachedData(): boolean {
+        if (this.state.origin !== "cache") {
+            return false;
+        }
+
+        this.clear();
+
+        return true;
     }
 
     public expireCachedData(

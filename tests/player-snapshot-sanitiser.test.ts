@@ -115,4 +115,45 @@ describe("Player snapshot sanitiser", () => {
         expect(result.bars.bars.happy.regeneration)
             .toBeUndefined();
     });
+
+    it("preserves the original consent grant identifier", () => {
+        const snapshot = createPlayerSnapshot();
+
+        const result =
+            sanitisePlayerSnapshot(snapshot);
+
+        expect(result.consentGrantId)
+            .toBe(snapshot.consentGrantId);
+    });
+
+    it("does not persist additional consent metadata", () => {
+        const snapshot = {
+            ...createPlayerSnapshot(),
+
+            consentMetadata: {
+                enabled: true,
+                grantedAt: 1000000
+            }
+        };
+
+        const result =
+            sanitisePlayerSnapshot(snapshot);
+
+        expect(result)
+            .not.toHaveProperty("consentMetadata");
+    });
+
+    it("does not persist raw API credentials", () => {
+        const snapshot = {
+            ...createPlayerSnapshot(),
+
+            apiKey: "test-only-key"
+        };
+
+        const result =
+            sanitisePlayerSnapshot(snapshot);
+
+        expect(result)
+            .not.toHaveProperty("apiKey");
+    });
 });

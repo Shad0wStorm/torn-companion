@@ -7,6 +7,7 @@ import { isCredentialFingerprint, isPersistentPlayerSnapshot } from "./player-sn
 import { PLAYER_CACHE_POLICIES } from
     "./player-cache-policies";
 import { sanitisePlayerSnapshot } from "./player-snapshot-sanitiser";
+import { isConsentGrantId } from "../../api/consent-grant";
 
 export function getSnapshotAge(
     snapshot: Pick<PersistentPlayerSnapshot, "bars" | "chain">,
@@ -90,11 +91,15 @@ export class PlayerSnapshotCache {
     ) { }
 
     public load(
-        credentialFingerprint: string
+        credentialFingerprint: string,
+        consentGrantId: string
     ): CachedPlayerSnapshot | null {
         if (
             !isCredentialFingerprint(
                 credentialFingerprint
+            ) ||
+            !isConsentGrantId(
+                consentGrantId
             )
         ) {
             return null;
@@ -111,7 +116,10 @@ export class PlayerSnapshotCache {
 
             if (
                 stored.credentialFingerprint !==
-                credentialFingerprint
+                credentialFingerprint ||
+
+                stored.consentGrantId !==
+                consentGrantId
             ) {
                 return null;
             }
@@ -171,7 +179,10 @@ export class PlayerSnapshotCache {
                 isPersistentPlayerSnapshot(existing) &&
 
                 existing.credentialFingerprint ===
-                snapshot.credentialFingerprint
+                    snapshot.credentialFingerprint &&
+                
+                existing.consentGrantId ===
+                    snapshot.consentGrantId
             ) {
                 const existingAge =
                     getSnapshotAge(existing, now);
@@ -242,7 +253,7 @@ export class PlayerSnapshotCache {
         ) => boolean
     ): boolean {
         try {
-            const stored =this.storage.read();
+            const stored = this.storage.read();
 
             if (
                 stored === null ||

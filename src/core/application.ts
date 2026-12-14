@@ -13,7 +13,7 @@ export class Application {
     private initialised = false;
 
     private startupGeneration = 0;
-    private unsubscribeCacheContent: (() => void) | null = null;
+    private unsubscribeCacheConsent: (() => void) | null = null;
     private unsubscribeAutomatic: (() => void) | null = null;
     private unsubscribeCacheExpiry: (() => void) | null = null;
 
@@ -77,7 +77,7 @@ export class Application {
             );
         }
 
-        this.unsubscribeCacheContent =
+        this.unsubscribeCacheConsent =
             subscribePlayerCacheConsent((enabled) => {
                 if (
                     !enabled &&
@@ -123,6 +123,9 @@ export class Application {
 
         this.unsubscribeAutomatic = null;
 
+        this.unsubscribeCacheConsent?.();
+        this.unsubscribeCacheConsent = null;
+        
         this.unsubscribeCacheExpiry?.();
         this.unsubscribeCacheExpiry = null;
 

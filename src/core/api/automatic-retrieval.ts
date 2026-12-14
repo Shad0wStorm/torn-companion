@@ -8,10 +8,18 @@ import { apiKeyService } from
 import { createCredentialFingerprint } from
     "./credential-fingerprint";
 
+import {
+    createConsentGrantId
+} from "./consent-grant";
+
+import {
+    isAutomaticConsentRecord
+} from "./consent-record";
+
 export const AUTOMATIC_RETRIEVAL_STORAGE =
     "torn-companion:automatic-retrieval";
 
-const CONSENT_STORAGE =
+export const AUTOMATIC_CONSENT_STORAGE =
     "torn-companion:automatic-retrieval-consent";
 
 let consentGeneration = 0;
@@ -27,9 +35,15 @@ export const automaticRetrieval =
                     false
                 );
 
+                const consent = GM_getValue<unknown>(
+                    AUTOMATIC_CONSENT_STORAGE,
+                    null
+                );
+
                 return (
                     !locallyBlocked &&
-                    enabled === true
+                    enabled === true &&
+                    isAutomaticConsentRecord(consent)
                 );
             },
 
@@ -38,7 +52,7 @@ export const automaticRetrieval =
                     locallyBlocked = true;
                     consentGeneration++;
 
-                    GM_deleteValue(CONSENT_STORAGE);
+                    GM_deleteValue(AUTOMATIC_CONSENT_STORAGE);
                 }
 
                 GM_setValue(
@@ -78,9 +92,23 @@ export async function enableAutomaticRetrieval():
             return false;
         }
 
+        const existingGrantId =
+            getCurrentAutomaticConsentGrantId(
+                fingerprint
+            );
+
+        if (existingGrantId !== null) {
+            return true;
+        }
+
+        const grantId = createConsentGrantId();
+
         GM_setValue(
-            CONSENT_STORAGE,
-            fingerprint
+            AUTOMATIC_CONSENT_STORAGE,
+            {
+                credentialFingerprint: fingerprint,
+                grantId
+            }
         );
 
         if (!automaticRetrieval.setEnabled(true)) {
@@ -91,7 +119,9 @@ export async function enableAutomaticRetrieval():
 
         return true;
     } catch {
-        automaticRetrieval.revoke();
+        if (generation === consentGeneration) {
+            automaticRetrieval.revoke();
+        }
 
         return false;
     }
@@ -122,33 +152,105 @@ export async function hasAutomaticRetrievalConsent():
             generation === consentGeneration &&
             key === apiKeyService.getKey() &&
             revision === apiKeyService.getRevision() &&
-            automaticRetrieval.isEnabled() &&
-            GM_getValue(
-                CONSENT_STORAGE,
-                null
-            ) === fingerprint
+            hasCurrentAutomaticRetrievalConsent(
+                fingerprint
+            )
         );
     } catch {
         return false;
     }
 }
 
+export function getCurrentAutomaticConsentGrantId(
+    fingerprint: string
+): string | null {
+    try {
+        if (!automaticRetrieval.isEnabled()) {
+            return null;
+        }
+
+        const consent = GM_getValue<unknown>(
+            AUTOMATIC_CONSENT_STORAGE,
+            null
+        );
+
+        if (
+            !isAutomaticConsentRecord(consent) ||
+
+            consent.credentialFingerprint !==
+            fingerprint
+        ) {
+            return null;
+        }
+
+        return consent.grantId;
+    } catch {
+        return null;
+    }
+}
+
 export function hasCurrentAutomaticRetrievalConsent(
     fingerprint: string
 ): boolean {
+    return (
+        getCurrentAutomaticConsentGrantId(
+            fingerprint
+        ) !== null
+    );
+}
+
+export async function synchroniseAutomaticRetrieval():
+    Promise<void> {
+
+    const generation = ++consentGeneration;
+
+    locallyBlocked = true;
+
     try {
-        return (
-            automaticRetrieval.isEnabled() &&
+        const key = apiKeyService.getKey();
 
-            /^[a-f0-9]{64}$/.test(fingerprint) &&
+        const revision =
+            apiKeyService.getRevision();
 
-            GM_getValue<unknown>(
-                CONSENT_STORAGE,
-                null
-            ) === fingerprint
+        if (!key) {
+            return;
+        }
+
+        const fingerprint =
+            await createCredentialFingerprint(key);
+
+        if (
+            generation !== consentGeneration ||
+            key !== apiKeyService.getKey() ||
+            revision !== apiKeyService.getRevision()
+        ) {
+            return;
+        }
+
+        const enabled = GM_getValue<unknown>(
+            AUTOMATIC_RETRIEVAL_STORAGE,
+            false
+        );
+
+        const consent = GM_getValue<unknown>(
+            AUTOMATIC_CONSENT_STORAGE,
+            null
+        );
+
+        locallyBlocked = !(
+            enabled === true &&
+
+            isAutomaticConsentRecord(consent) &&
+
+            consent.credentialFingerprint ===
+            fingerprint
         );
     } catch {
-        return false;
+        // Fail closed if consent cannot be verified.
+    } finally {
+        if (generation === consentGeneration) {
+            automaticRetrieval.notifyExternalChange();
+        }
     }
 }
 

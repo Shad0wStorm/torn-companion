@@ -11,13 +11,15 @@ import {
 
 import {
     createPlayerSnapshot,
-    TEST_FINGERPRINT
+    TEST_FINGERPRINT,
+    TEST_CONSENT_GRANT_ID
 } from "./fixtures/player-snapshot";
 
 function createService() {
     const snapshot = createPlayerSnapshot();
 
     const context = {
+        consentGrantId: TEST_CONSENT_GRANT_ID,
         fingerprint: TEST_FINGERPRINT,
         revision: 0,
         generation: 0

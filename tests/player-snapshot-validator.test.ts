@@ -259,4 +259,49 @@ describe("Persistent player snapshot validation", () => {
             })
         ).toBe(false);
     });
+
+    it("rejects legacy version 1 snapshots", () => {
+        const snapshot = {
+            ...createPlayerSnapshot(),
+            schemaVersion: 1
+        };
+
+        expect(
+            isPersistentPlayerSnapshot(snapshot)
+        ).toBe(false);
+    });
+
+    it("rejects snapshots without a consent grant", () => {
+        const {
+            consentGrantId,
+            ...snapshot
+        } = createPlayerSnapshot();
+
+        expect(
+            isPersistentPlayerSnapshot(snapshot)
+        ).toBe(false);
+    });
+
+    it.each([
+        null,
+        undefined,
+        "",
+        123,
+        {},
+        "invalid-grant",
+        "11111111-1111-1111-8111-111111111111",
+        "11111111-1111-4111-1111-111111111111"
+    ])(
+        "rejects invalid snapshot consent grants: %j",
+        consentGrantId => {
+            const snapshot = {
+                ...createPlayerSnapshot(),
+                consentGrantId
+            };
+
+            expect(
+                isPersistentPlayerSnapshot(snapshot)
+            ).toBe(false);
+        }
+    );
 });

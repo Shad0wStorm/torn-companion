@@ -1,9 +1,16 @@
 import { apiKeyService } from "../../api/credentials";
 
 import {
-    hasAutomaticRetrievalConsent,
-    hasCurrentAutomaticRetrievalConsent
+    getCurrentAutomaticConsentGrantId
 } from "../../api/automatic-retrieval";
+
+import {
+    createConsentGrantId
+} from "../../api/consent-grant";
+
+import {
+    isPlayerCacheConsentRecord
+} from "../../api/consent-record";
 
 import {
     createCredentialFingerprint
@@ -12,34 +19,77 @@ import {
 import {
     EventService
 } from "../../events/event-service";
+import type { PreferenceChangeOrigin } from "../../api/automatic-retrieval-settings";
 
 export const PLAYER_CACHE_CONSENT_STORAGE =
     "torn-companion:player-cache-consent";
 
-const changes = new EventService<boolean>();
+interface PlayerCacheConsentChange {
+    enabled: boolean;
+    origin: PreferenceChangeOrigin;
+}
+
+const changes = new EventService<PlayerCacheConsentChange>();
 
 let generation = 0;
 let locallyBlocked = false;
 
+function readPlayerCacheConsentGrantId(
+    fingerprint: string
+): string | null {
+    try {
+        const automaticGrantId =
+            getCurrentAutomaticConsentGrantId(
+                fingerprint
+            );
+
+        if (automaticGrantId === null) {
+            return null;
+        }
+
+        const consent = GM_getValue<unknown>(
+            PLAYER_CACHE_CONSENT_STORAGE,
+            null
+        );
+
+        if (
+            !isPlayerCacheConsentRecord(consent) ||
+
+            consent.credentialFingerprint !==
+            fingerprint ||
+
+            consent.automaticGrantId !==
+            automaticGrantId
+        ) {
+            return null;
+        }
+
+        return consent.grantId;
+    } catch {
+        return null;
+    }
+}
+
+export function getCurrentPlayerCacheConsentGrantId(
+    fingerprint: string
+): string | null {
+    if (locallyBlocked) {
+        return null;
+    }
+
+    return readPlayerCacheConsentGrantId(
+        fingerprint
+    );
+}
+
 export function hasCurrentPlayerCacheConsent(
     fingerprint: string
 ): boolean {
-    try {
-        return (
-            !locallyBlocked &&
-
-            hasCurrentAutomaticRetrievalConsent(
-                fingerprint
-            ) &&
-
-            GM_getValue<unknown>(
-                PLAYER_CACHE_CONSENT_STORAGE,
-                null
-            ) === fingerprint
-        );
-    } catch {
-        return false;
-    }
+    return (
+        getCurrentPlayerCacheConsentGrantId(
+            fingerprint
+        ) !== null
+    );
 }
 
 export async function hasPlayerCacheConsent():
@@ -86,7 +136,10 @@ export function revokePlayerCacheConsent(): boolean {
         // Keep local cache access blocked.
     }
 
-    changes.emit(false);
+    changes.emit({
+        enabled: false,
+        origin: "local"
+    });
 
     return removed;
 }
@@ -97,12 +150,11 @@ export async function enablePlayerCacheConsent():
 
     try {
         const key = apiKeyService.getKey();
-        const revision = apiKeyService.getRevision();
 
-        if (
-            !key ||
-            !await hasAutomaticRetrievalConsent()
-        ) {
+        const revision =
+            apiKeyService.getRevision();
+
+        if (!key) {
             return false;
         }
 
@@ -114,23 +166,56 @@ export async function enablePlayerCacheConsent():
 
             key !== apiKeyService.getKey() ||
 
-            revision !== apiKeyService.getRevision() ||
-
-            !hasCurrentAutomaticRetrievalConsent(
-                fingerprint
-            )
+            revision !== apiKeyService.getRevision()
         ) {
             return false;
         }
 
+        const automaticGrantId =
+            getCurrentAutomaticConsentGrantId(
+                fingerprint
+            );
+
+        if (automaticGrantId === null) {
+            return false;
+        }
+
+        const existingGrantId =
+            getCurrentPlayerCacheConsentGrantId(
+                fingerprint
+            );
+
+        if (existingGrantId !== null) {
+            return true;
+        }
+
+        const grantId = createConsentGrantId();
+
         GM_setValue(
             PLAYER_CACHE_CONSENT_STORAGE,
-            fingerprint
+            {
+                credentialFingerprint: fingerprint,
+                automaticGrantId,
+                grantId
+            }
         );
 
         locallyBlocked = false;
 
-        changes.emit(true);
+        if (
+            getCurrentPlayerCacheConsentGrantId(
+                fingerprint
+            ) !== grantId
+        ) {
+            locallyBlocked = true;
+
+            return false;
+        }
+
+        changes.emit({
+            enabled: true,
+            origin: "local"
+        });
 
         return true;
     } catch {
@@ -139,7 +224,54 @@ export async function enablePlayerCacheConsent():
 }
 
 export function subscribePlayerCacheConsent(
-    listener: (enabled: boolean) => void
+    listener: (
+        enabled: boolean,
+        origin: PreferenceChangeOrigin
+    ) => void
 ): () => void {
-    return changes.subscribe(listener);
+    return changes.subscribe(change => {
+        listener(
+            change.enabled,
+            change.origin
+        );
+    });
+}
+
+export async function synchronisePlayerCacheConsent(): Promise<void> {
+    const currentGeneration = ++generation;
+
+    locallyBlocked = true;
+
+    try {
+        const key = apiKeyService.getKey();
+        const revision = apiKeyService.getRevision();
+        if (!key) {
+            return;
+        }
+
+        const fingerprint = await createCredentialFingerprint(key);
+
+        if (
+            currentGeneration !== generation ||
+            key !== apiKeyService.getKey() ||
+            revision !== apiKeyService.getRevision()
+        ) {
+            return;
+        }
+
+        locallyBlocked = (
+            readPlayerCacheConsentGrantId(
+                fingerprint
+            ) === null
+        );
+    } catch {
+        // Fail closed if consent cannot be verified.
+    } finally {
+        if (currentGeneration === generation) {
+            changes.emit({
+                enabled: !locallyBlocked,
+                origin: "external"
+            });
+        }
+    }
 }

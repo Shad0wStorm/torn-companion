@@ -1,16 +1,11 @@
-import type {
-    PersistentPlayerSnapshot
-} from "../../../types/player-state";
-
+import type { PersistentPlayerSnapshot } from "../../../types/player-state";
 import type {
     PlayerResource,
     PlayerBarsSnapshot,
     PlayerChainSnapshot,
-    ResourceRegeneration
-} from "../../../types/torn-api";
-
-import { PLAYER_CACHE_POLICIES } from
-    "./player-cache-policies";
+    ResourceRegeneration } from "../../../types/torn-api";
+import { PLAYER_CACHE_POLICIES } from "./player-cache-policies";
+import { isConsentGrantId } from "../../api/consent-grant";
 
 function isRecord(
     value: unknown
@@ -146,6 +141,10 @@ export function isPersistentPlayerSnapshot(
             value.credentialFingerprint
         ) &&
 
+        isConsentGrantId(
+            value.consentGrantId
+        ) &&
+        
         isBarsSnapshot(value.bars) &&
 
         isChainSnapshot(value.chain)

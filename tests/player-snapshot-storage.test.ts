@@ -13,7 +13,9 @@ import {
     createPlayerSnapshot,
     TEST_TIMESTAMP,
     TEST_FINGERPRINT,
-    OTHER_FINGERPRINT
+    OTHER_FINGERPRINT,
+    TEST_CONSENT_GRANT_ID,
+    OTHER_CONSENT_GRANT_ID
 } from "./fixtures/player-snapshot";
 
 import type {
@@ -55,7 +57,7 @@ describe("Persistent player snapshot storage", () => {
         const { cache } = createCache();
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -81,7 +83,7 @@ describe("Persistent player snapshot storage", () => {
         cache.save(snapshot);
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toEqual({
             snapshot,
             freshness: "fresh",
@@ -97,7 +99,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         const result =
-            cache.load(TEST_FINGERPRINT);
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID);
 
         expect(result?.snapshot.bars.fetchedAt)
             .toBe(TEST_TIMESTAMP - 15000);
@@ -114,7 +116,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toMatchObject({
             freshness: "stale",
             ageMs: 60000
@@ -129,7 +131,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -142,7 +144,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -152,7 +154,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         expect(
-            cache.load("invalid")
+            cache.load("invalid", TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -162,7 +164,7 @@ describe("Persistent player snapshot storage", () => {
         });
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -174,7 +176,7 @@ describe("Persistent player snapshot storage", () => {
         );
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -253,7 +255,7 @@ describe("Persistent player snapshot storage", () => {
         ).toBe(true);
 
         expect(
-            cache.load(TEST_FINGERPRINT)?.ageMs
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)?.ageMs
         ).toBe(0);
     });
 
@@ -263,13 +265,13 @@ describe("Persistent player snapshot storage", () => {
         );
 
         const result =
-            cache.load(TEST_FINGERPRINT)!;
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)!;
 
         result.snapshot.bars.bars.energy.current =
             999;
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
                 ?.snapshot.bars.bars.energy.current
         ).toBe(205);
     });
@@ -284,7 +286,7 @@ describe("Persistent player snapshot storage", () => {
         snapshot.bars.bars.energy.current = 999;
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
                 ?.snapshot.bars.bars.energy.current
         ).toBe(205);
     });
@@ -300,7 +302,7 @@ describe("Persistent player snapshot storage", () => {
             .toHaveBeenCalledOnce();
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -313,7 +315,7 @@ describe("Persistent player snapshot storage", () => {
         });
 
         expect(
-            cache.load(TEST_FINGERPRINT)
+            cache.load(TEST_FINGERPRINT, TEST_CONSENT_GRANT_ID)
         ).toBeNull();
     });
 
@@ -475,4 +477,175 @@ describe("Persistent player snapshot storage", () => {
         expect(storage.write)
             .not.toHaveBeenCalled();
     });
+
+    it("rejects snapshots belonging to another consent grant", () => {
+        const { cache } = createCache(
+            createPlayerSnapshot()
+        );
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                OTHER_CONSENT_GRANT_ID
+            )
+        ).toBeNull();
+    });
+
+    it("restores snapshots belonging to the replacement grant", () => {
+        const snapshot = createPlayerSnapshot(
+            TEST_TIMESTAMP,
+            TEST_FINGERPRINT,
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        const { cache } = createCache(snapshot);
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                OTHER_CONSENT_GRANT_ID
+            )
+        ).toEqual({
+            snapshot,
+            freshness: "fresh",
+            ageMs: 0
+        });
+    });
+
+    it.each([
+        "",
+        "invalid-grant",
+        "a".repeat(64),
+        "11111111-1111-1111-8111-111111111111",
+        "11111111-1111-4111-1111-111111111111"
+    ])(
+        "rejects invalid requested grant identifiers: %s",
+        grantId => {
+            const { cache, storage } = createCache(
+                createPlayerSnapshot()
+            );
+
+            expect(
+                cache.load(
+                    TEST_FINGERPRINT,
+                    grantId
+                )
+            ).toBeNull();
+
+            expect(storage.read)
+                .not.toHaveBeenCalled();
+        }
+    );
+
+    it("rejects saving snapshots with invalid consent grants", () => {
+        const { cache, storage } = createCache();
+
+        const snapshot = createPlayerSnapshot();
+
+        snapshot.consentGrantId = "invalid-grant";
+
+        expect(
+            cache.save(snapshot)
+        ).toBe(false);
+
+        expect(storage.write)
+            .not.toHaveBeenCalled();
+    });
+
+    it("allows replacement grants to overwrite newer snapshots from previous grants", () => {
+        const { cache, storage } = createCache(
+            createPlayerSnapshot()
+        );
+
+        const replacement = createPlayerSnapshot(
+            TEST_TIMESTAMP - 10000,
+            TEST_FINGERPRINT,
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        expect(
+            cache.save(replacement)
+        ).toBe(true);
+
+        expect(storage.write)
+            .toHaveBeenCalledWith(replacement);
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                OTHER_CONSENT_GRANT_ID
+            )
+        ).toMatchObject({
+            snapshot: replacement,
+            freshness: "fresh",
+            ageMs: 10000
+        });
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                TEST_CONSENT_GRANT_ID
+            )
+        ).toBeNull();
+    });
+
+    it("preserves timestamp ordering within replacement grants", () => {
+        const existing = createPlayerSnapshot(
+            TEST_TIMESTAMP,
+            TEST_FINGERPRINT,
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        const { cache, storage } =
+            createCache(existing);
+
+        const older = createPlayerSnapshot(
+            TEST_TIMESTAMP - 10000,
+            TEST_FINGERPRINT,
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        expect(
+            cache.save(older)
+        ).toBe(false);
+
+        expect(storage.write)
+            .not.toHaveBeenCalled();
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                OTHER_CONSENT_GRANT_ID
+            )?.snapshot
+        ).toEqual(existing);
+    });
+
+    it("rejects previous grant snapshots after failed deletion", () => {
+        const { cache, storage } = createCache(
+            createPlayerSnapshot()
+        );
+
+        storage.remove.mockImplementation(() => {
+            throw new Error("Removal failed");
+        });
+
+        expect(
+            cache.clear()
+        ).toBe(false);
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                OTHER_CONSENT_GRANT_ID
+            )
+        ).toBeNull();
+
+        expect(
+            cache.load(
+                TEST_FINGERPRINT,
+                TEST_CONSENT_GRANT_ID
+            )
+        ).not.toBeNull();
+    });
+
 });

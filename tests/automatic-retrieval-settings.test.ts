@@ -162,7 +162,7 @@ describe("AutomaticRetrievalSettings", () => {
         settings.setEnabled(true);
 
         expect(listener)
-            .toHaveBeenCalledWith(true);
+            .toHaveBeenCalledWith(true, "local");
     });
 
     it("notifies subscribers when disabled", () => {
@@ -175,7 +175,7 @@ describe("AutomaticRetrievalSettings", () => {
         settings.setEnabled(false);
 
         expect(listener)
-            .toHaveBeenCalledWith(false);
+            .toHaveBeenCalledWith(false, "local");
     });
 
     it("notifies subscribers when revoked", () => {
@@ -188,7 +188,7 @@ describe("AutomaticRetrievalSettings", () => {
         settings.revoke();
 
         expect(listener)
-            .toHaveBeenCalledWith(false);
+            .toHaveBeenCalledWith(false, "local");
     });
 
     it("supports unsubscribing", () => {
@@ -292,5 +292,157 @@ describe("AutomaticRetrievalSettings", () => {
 
         expect(settings.setEnabled(true))
             .toBe(false);
+    });
+
+    it("notifies subscribers when externally enabled", () => {
+        const {
+            settings,
+            storage
+        } = setup();
+
+        const listener = vi.fn();
+
+        settings.subscribe(listener);
+
+        storage.getEnabled.mockReturnValue(true);
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .toHaveBeenCalledExactlyOnceWith(
+                true,
+                "external"
+            );
+
+        expect(storage.setEnabled)
+            .not.toHaveBeenCalled();
+    });
+
+    it("notifies subscribers when externally disabled", () => {
+        const {
+            settings,
+            storage
+        } = setup(true);
+
+        const listener = vi.fn();
+
+        settings.subscribe(listener);
+
+        storage.getEnabled.mockReturnValue(false);
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .toHaveBeenCalledExactlyOnceWith(
+                false,
+                "external"
+            );
+
+        expect(storage.setEnabled)
+            .not.toHaveBeenCalled();
+    });
+
+    it("rejects external enablement without credentials", () => {
+        const {
+            settings,
+            storage,
+            setCredentials
+        } = setup(true);
+
+        const listener = vi.fn();
+
+        settings.subscribe(listener);
+
+        setCredentials(false);
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .toHaveBeenCalledWith(
+                false,
+                "external"
+            );
+
+        expect(storage.setEnabled)
+            .not.toHaveBeenCalled();
+    });
+
+    it("fails closed when external preference reading fails", () => {
+        const {
+            settings,
+            storage
+        } = setup(true);
+
+        const listener = vi.fn();
+
+        settings.subscribe(listener);
+
+        storage.getEnabled.mockImplementationOnce(() => {
+            throw new Error("Storage unavailable");
+        });
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .toHaveBeenCalledWith(
+                false,
+                "external"
+            );
+
+        expect(storage.setEnabled)
+            .not.toHaveBeenCalled();
+    });
+
+    it("does not notify unsubscribed external listeners", () => {
+        const { settings } = setup(true);
+
+        const listener = vi.fn();
+
+        const unsubscribe =
+            settings.subscribe(listener);
+
+        unsubscribe();
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .not.toHaveBeenCalled();
+    });
+
+    it("distinguishes local and external preference changes", () => {
+        const {
+            settings,
+            storage
+        } = setup();
+
+        const listener = vi.fn();
+
+        settings.subscribe(listener);
+
+        settings.setEnabled(true);
+
+        storage.getEnabled.mockReturnValue(false);
+
+        settings.notifyExternalChange();
+
+        expect(listener)
+            .toHaveBeenNthCalledWith(
+                1,
+                true,
+                "local"
+            );
+
+        expect(listener)
+            .toHaveBeenNthCalledWith(
+                2,
+                false,
+                "external"
+            );
+
+        expect(storage.setEnabled)
+            .toHaveBeenCalledTimes(1);
+
+        expect(listener)
+            .toHaveBeenCalledTimes(2);
     });
 });

@@ -25,7 +25,9 @@ import {
     createPlayerSnapshot,
     TEST_TIMESTAMP,
     TEST_FINGERPRINT,
-    OTHER_FINGERPRINT
+    OTHER_FINGERPRINT,
+    TEST_CONSENT_GRANT_ID,
+    OTHER_CONSENT_GRANT_ID
 } from "./fixtures/player-snapshot";
 
 function createService(
@@ -38,6 +40,8 @@ function createService(
     let revision = 0;
 
     let consent = true;
+
+    let consentGrantId = TEST_CONSENT_GRANT_ID;
 
     const credentials = {
         getKey: vi.fn(() => key),
@@ -71,9 +75,9 @@ function createService(
         async () => consent
     );
 
-    const hasCurrentConsent = vi.fn(
-        (fingerprint: string) => {
-            return (
+    const getCurrentConsentGrantId = vi.fn(
+        (fingerprint: string): string | null => {
+            const authorised = (
                 consent &&
                 key !== null &&
                 fingerprint === (
@@ -82,6 +86,10 @@ function createService(
                         : OTHER_FINGERPRINT
                 )
             );
+
+            return authorised
+                ? consentGrantId
+                : null;
         }
     );
 
@@ -102,7 +110,7 @@ function createService(
         credentials,
         fingerprint,
         hasConsent,
-        hasCurrentConsent,
+        getCurrentConsentGrantId,
         cache,
         lock
     });
@@ -113,7 +121,7 @@ function createService(
         credentials,
         fingerprint,
         hasConsent,
-        hasCurrentConsent,
+        getCurrentConsentGrantId,
         lock,
 
         setKey(value: string | null) {
@@ -123,8 +131,13 @@ function createService(
 
         setConsent(value: boolean) {
             consent = value;
+        },
+
+        setConsentGrantId(value: string) {
+            consentGrantId = value;
         }
     };
+
 }
 
 describe("Credential-bound player cache", () => {
@@ -135,6 +148,7 @@ describe("Credential-bound player cache", () => {
             await service.captureContext()
         ).toEqual({
             fingerprint: TEST_FINGERPRINT,
+            consentGrantId: TEST_CONSENT_GRANT_ID,
             revision: 0,
             generation: 0
         });
@@ -393,6 +407,7 @@ describe("Credential-bound player cache", () => {
 
         const context = {
             fingerprint: TEST_FINGERPRINT,
+            consentGrantId: TEST_CONSENT_GRANT_ID,
             revision: 0,
             generation: 0
         };
@@ -573,10 +588,10 @@ describe("Credential-bound player cache", () => {
     it("rejects access when the synchronous consent check fails", async () => {
         const {
             service,
-            hasCurrentConsent
+            getCurrentConsentGrantId
         } = createService();
 
-        hasCurrentConsent.mockReturnValue(false);
+        getCurrentConsentGrantId.mockReturnValue(null);
 
         expect(
             await service.captureContext()
@@ -586,14 +601,14 @@ describe("Credential-bound player cache", () => {
     it("handles synchronous consent storage failures", async () => {
         const {
             service,
-            hasCurrentConsent,
+            getCurrentConsentGrantId,
             storage
         } = createService();
 
         const context =
             (await service.captureContext())!;
 
-        hasCurrentConsent.mockImplementation(
+        getCurrentConsentGrantId.mockImplementation(
             () => {
                 throw new Error(
                     "Consent storage unavailable"
@@ -721,7 +736,7 @@ describe("Credential-bound player cache", () => {
             .toHaveBeenCalled();
     });
 
-    it("rechecks consent when queued invalidation executes", async () => {
+    it("preserves snapshots when the original grant remains current", async () => {
         const {
             service,
             storage,
@@ -747,5 +762,172 @@ describe("Credential-bound player cache", () => {
 
         expect(storage.remove)
             .not.toHaveBeenCalled();
+    });
+
+    it("rejects snapshots belonging to previous consent grants", async () => {
+        const {
+            service,
+            setConsentGrantId
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        setConsentGrantId(
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        expect(
+            await service.load()
+        ).toBeNull();
+    });
+
+    it("rejects saves after consent is revoked and granted again", async () => {
+        const {
+            service,
+            storage,
+            setConsent,
+            setConsentGrantId
+        } = createService();
+
+        const context =
+            (await service.captureContext())!;
+
+        setConsent(false);
+
+        setConsentGrantId(
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        setConsent(true);
+
+        const snapshot = createPlayerSnapshot();
+
+        expect(
+            await service.save(
+                context,
+                snapshot.bars,
+                snapshot.chain
+            )
+        ).toBe(false);
+
+        expect(storage.write)
+            .not.toHaveBeenCalled();
+    });
+
+    it("saves snapshots using the replacement consent grant", async () => {
+        const {
+            service,
+            storage,
+            setConsentGrantId
+        } = createService();
+
+        setConsentGrantId(
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        const context =
+            (await service.captureContext())!;
+
+        const snapshot = createPlayerSnapshot();
+
+        expect(
+            await service.save(
+                context,
+                snapshot.bars,
+                snapshot.chain
+            )
+        ).toBe(true);
+
+        expect(storage.write)
+            .toHaveBeenCalledWith(
+                expect.objectContaining({
+                    consentGrantId:
+                        OTHER_CONSENT_GRANT_ID
+                })
+            );
+    });
+
+    it("rejects saves when the grant changes while waiting for the lock", async () => {
+        const {
+            service,
+            storage,
+            lock,
+            setConsentGrantId
+        } = createService();
+
+        const context =
+            (await service.captureContext())!;
+
+        lock.runExclusive = async function <T>(
+            action: () => T
+        ): Promise<T | null> {
+            setConsentGrantId(
+                OTHER_CONSENT_GRANT_ID
+            );
+
+            return action();
+        };
+
+        const snapshot = createPlayerSnapshot();
+
+        expect(
+            await service.save(
+                context,
+                snapshot.bars,
+                snapshot.chain
+            )
+        ).toBe(false);
+
+        expect(storage.write)
+            .not.toHaveBeenCalled();
+    });
+
+    it("rejects loads when the grant changes while waiting for the lock", async () => {
+        const {
+            service,
+            storage,
+            lock,
+            setConsentGrantId
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        lock.runExclusive = async function <T>(
+            action: () => T
+        ): Promise<T | null> {
+            setConsentGrantId(
+                OTHER_CONSENT_GRANT_ID
+            );
+
+            return action();
+        };
+
+        expect(
+            await service.load()
+        ).toBeNull();
+
+        expect(storage.read)
+            .not.toHaveBeenCalled();
+    });
+
+    it("removes snapshots belonging to revoked consent grants", async () => {
+        const {
+            service,
+            storage,
+            setConsentGrantId
+        } = createService(
+            createPlayerSnapshot()
+        );
+
+        setConsentGrantId(
+            OTHER_CONSENT_GRANT_ID
+        );
+
+        expect(
+            await service.invalidate()
+        ).toBe(true);
+
+        expect(storage.remove)
+            .toHaveBeenCalledOnce();
     });
 });

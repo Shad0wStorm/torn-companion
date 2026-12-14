@@ -1,6 +1,14 @@
 import { EventService } from
     "../events/event-service";
 
+export type PreferenceChangeOrigin =
+    "local" | "external";
+
+export interface AutomaticRetrievalChange {
+    enabled: boolean;
+    origin: PreferenceChangeOrigin;
+}
+
 export interface AutomaticRetrievalStorage {
     getEnabled(): unknown;
 
@@ -9,7 +17,7 @@ export interface AutomaticRetrievalStorage {
 
 export class AutomaticRetrievalSettings {
     private readonly changes =
-        new EventService<boolean>();
+        new EventService<AutomaticRetrievalChange>();
 
     constructor(
         private readonly storage:
@@ -44,15 +52,33 @@ export class AutomaticRetrievalSettings {
             return false;
         }
 
-        this.changes.emit(this.isEnabled());
+        this.changes.emit({
+            enabled: this.isEnabled(),
+            origin: "local"
+        });
 
         return true;
     }
 
     public subscribe(
-        listener: (enabled: boolean) => void
+        listener: (
+            enabled: boolean,
+            origin: PreferenceChangeOrigin
+        ) => void
     ): () => void {
-        return this.changes.subscribe(listener);
+        return this.changes.subscribe(change => {
+            listener(
+                change.enabled,
+                change.origin
+            );
+        });
+    }
+
+    public notifyExternalChange(): void {
+        this.changes.emit({
+            enabled: this.isEnabled(),
+            origin: "external"
+        });
     }
 
     public revoke(): boolean {

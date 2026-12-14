@@ -32,7 +32,7 @@ import {
 
 import {
     hasPlayerCacheConsent,
-    hasCurrentPlayerCacheConsent,
+    getCurrentPlayerCacheConsentGrantId,
     revokePlayerCacheConsent,
     subscribePlayerCacheConsent
 } from "./player-cache-consent";
@@ -61,15 +61,17 @@ const storage: PlayerSnapshotStorage = {
 
 const snapshotCache =
     new PlayerSnapshotCache(storage);
+const PLAYER_CACHE_LOCK_NAME =
+    "torn-companion:player-snapshot-lock";
 
 const cacheLock =
     new BrowserExclusiveLock(
-        "torn-companion:player-snapshot-lock"
+        PLAYER_CACHE_LOCK_NAME
     );
 
 const cacheMaintenanceLock =
     new BrowserExclusiveLock(
-        "torn-componaion:player-snapshot-lock",
+        PLAYER_CACHE_LOCK_NAME,
         true
     );
 
@@ -83,8 +85,8 @@ export const playerCache =
         hasConsent:
             hasPlayerCacheConsent,
 
-        hasCurrentConsent:
-            hasCurrentPlayerCacheConsent,
+        getCurrentConsentGrantId:
+            getCurrentPlayerCacheConsentGrantId,
 
         cache: snapshotCache,
 
@@ -98,14 +100,14 @@ apiKeyService.subscribe(() => {
     revokePlayerCacheConsent();
 });
 
-automaticRetrieval.subscribe((enabled) => {
-    if (!enabled) {
+automaticRetrieval.subscribe((enabled, origin) => {
+    if (!enabled && origin === "local") {
         revokePlayerCacheConsent();
     }
 });
 
-subscribePlayerCacheConsent((enabled) => {
-    if (!enabled) {
+subscribePlayerCacheConsent((enabled, origin) => {
+    if (!enabled && origin === "local") {
         void playerCache.invalidate();
     }
 })

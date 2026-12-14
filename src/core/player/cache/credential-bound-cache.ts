@@ -1,23 +1,9 @@
-import type {
-    PlayerBarsSnapshot,
-    PlayerChainSnapshot
-} from "../../../types/torn-api";
-
-import type {
-    CachedPlayerSnapshot
-} from "../../../types/player-state";
-
-import type {
-    ExclusiveLock
-} from "../../concurrency/exclusive-lock";
-
-import {
-    PlayerSnapshotCache
-} from "./player-snapshot-cache";
-
-import {
-    PLAYER_CACHE_POLICIES
-} from "./player-cache-policies";
+import type { PlayerBarsSnapshot, PlayerChainSnapshot } from "../../../types/torn-api";
+import type { CachedPlayerSnapshot } from "../../../types/player-state";
+import type { ExclusiveLock } from "../../concurrency/exclusive-lock";
+import { PlayerSnapshotCache } from "./player-snapshot-cache";
+import { PLAYER_CACHE_POLICIES } from "./player-cache-policies";
+import { isConsentGrantId } from "../../api/consent-grant";
 
 export interface CacheCredentials {
     getKey(): string | null;
@@ -27,6 +13,8 @@ export interface CacheCredentials {
 
 export interface CacheCredentialContext {
     readonly fingerprint: string;
+
+    readonly consentGrantId: string;
 
     readonly revision: number;
 
@@ -41,7 +29,10 @@ export interface CredentialBoundCacheDependencies {
     ): Promise<string>;
 
     hasConsent(): Promise<boolean>;
-    hasCurrentConsent(fingerprint: string): boolean;
+
+    getCurrentConsentGrantId(
+        fingerprint: string
+    ): string | null;
 
     maintenanceLock?: ExclusiveLock;
 
@@ -77,23 +68,35 @@ export class CredentialBoundCache {
                 return null;
             }
 
-            if (
-                !await this.dependencies.hasConsent()
-            ) {
-                return null;
-            }
-
             const fingerprint =
                 await this.dependencies.fingerprint(key);
+
+            const consentGrantId =
+                this.dependencies.getCurrentConsentGrantId(
+                    fingerprint
+                );
+
+            if (!isConsentGrantId(consentGrantId)) {
+                return null;
+            }
 
             const context: CacheCredentialContext =
                 Object.freeze({
                     fingerprint,
+                    consentGrantId,
                     revision,
                     generation
                 });
 
             this.contexts.set(context, key);
+
+            if (!this.canAccess(context)) {
+                return null;
+            }
+
+            if (!await this.dependencies.hasConsent()) {
+                return null;
+            }
 
             if (!this.canAccess(context)) {
                 return null;
@@ -135,9 +138,13 @@ export class CredentialBoundCache {
             return (
                 this.isCurrent(context) &&
 
-                this.dependencies.hasCurrentConsent(
+                isConsentGrantId(
+                    context.consentGrantId
+                ) &&
+
+                this.dependencies.getCurrentConsentGrantId(
                     context.fingerprint
-                )
+                ) === context.consentGrantId
             );
         } catch {
             return false;
@@ -173,7 +180,8 @@ export class CredentialBoundCache {
                         }
 
                         return this.dependencies.cache.load(
-                            context.fingerprint
+                            context.fingerprint,
+                            context.consentGrantId
                         );
                     }
                 );
@@ -222,6 +230,8 @@ export class CredentialBoundCache {
 
                             credentialFingerprint:
                                 context.fingerprint,
+                            consentGrantId:
+                                context.consentGrantId,
 
                             bars,
 
@@ -240,31 +250,33 @@ export class CredentialBoundCache {
     }
 
     public async invalidate(): Promise<boolean> {
-        const generation = ++this.generation;
+    const generation = ++this.generation;
 
-        const lock =
-            this.dependencies.maintenanceLock ??
-            this.dependencies.lock;
+    const lock =
+        this.dependencies.maintenanceLock ??
+        this.dependencies.lock;
 
-        try {
-            const result = await lock.runExclusive(() => {
-                if (generation !== this.generation) {
-                    return false;
-                }
+    try {
+        const result = await lock.runExclusive(() => {
+            if (generation !== this.generation) {
+                return false;
+            }
 
-                return this.dependencies.cache.clearUnless(
-                    (snapshot) => {
-                        return this.dependencies
-                            .hasCurrentConsent(
+            return this.dependencies.cache.clearUnless(
+                (snapshot) => {
+                    return (
+                        this.dependencies
+                            .getCurrentConsentGrantId(
                                 snapshot.credentialFingerprint
-                            );
-                    }
-                );
-            });
+                            ) === snapshot.consentGrantId
+                    );
+                }
+            );
+        });
 
-            return result === true;
-        } catch {
-            return false;
-        }
+        return result === true;
+    } catch {
+        return false;
     }
+}
 }

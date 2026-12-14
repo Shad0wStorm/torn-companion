@@ -42,6 +42,9 @@ export function sanitisePlayerSnapshot(
         credentialFingerprint:
             snapshot.credentialFingerprint,
 
+        consentGrantId:
+            snapshot.consentGrantId,
+
         bars: {
             fetchedAt: snapshot.bars.fetchedAt,
 

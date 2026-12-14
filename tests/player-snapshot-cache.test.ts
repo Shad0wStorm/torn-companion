@@ -1,20 +1,8 @@
-import {
-    describe,
-    it,
-    expect
-} from "vitest";
-
-import type {
-    PersistentPlayerSnapshot
-} from "../src/types/player-state";
-
-import {
-    getSnapshotAge,
-    getSnapshotFreshness
-} from "../src/core/player/cache/player-snapshot-cache";
-
-import { PLAYER_CACHE_POLICIES } from
-    "../src/core/player/cache/player-cache-policies";
+import { describe, it, expect } from "vitest";
+import type { PersistentPlayerSnapshot } from "../src/types/player-state";
+import { getSnapshotAge, getSnapshotFreshness } from "../src/core/player/cache/player-snapshot-cache";
+import { PLAYER_CACHE_POLICIES } from "../src/core/player/cache/player-cache-policies";
+import { TEST_CONSENT_GRANT_ID } from "./fixtures/player-snapshot";
 
 const NOW = 1000000;
 
@@ -28,6 +16,9 @@ function createSnapshot(
 
         credentialFingerprint:
             "a".repeat(64),
+
+        consentGrantId:
+            TEST_CONSENT_GRANT_ID,
 
         bars: {
             fetchedAt: barsFetchedAt,
