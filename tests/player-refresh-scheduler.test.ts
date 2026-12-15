@@ -30,6 +30,8 @@ function setup() {
 
         isVisible: vi.fn(() => true),
 
+        isRequestCurrent: vi.fn(() => true),
+
         acquireBudget:
             vi.fn().mockResolvedValue(true),
 
@@ -387,92 +389,216 @@ describe("PlayerRefreshScheduler", () => {
     });
 
     it("skips automatic retrieval when player data is fresh", async () => {
-    const {
-        scheduler,
-        dependencies,
-        state
-    } = setup();
+        const {
+            scheduler,
+            dependencies,
+            state
+        } = setup();
 
-    state.bars = {
-        fetchedAt: Date.now(),
-        bars: {
-            energy: { current: 85, maximum: 150 },
-            nerve: { current: 42, maximum: 60 },
-            happy: { current: 4200, maximum: 4500 },
-            life: { current: 3200, maximum: 3200 }
-        }
-    };
+        state.bars = {
+            fetchedAt: Date.now(),
+            bars: {
+                energy: { current: 85, maximum: 150 },
+                nerve: { current: 42, maximum: 60 },
+                happy: { current: 4200, maximum: 4500 },
+                life: { current: 3200, maximum: 3200 }
+            }
+        };
 
-    state.chain = {
-        fetchedAt: Date.now(),
-        chain: {
-            id: 123,
-            current: 87,
-            maximum: 100
-        }
-    };
+        state.chain = {
+            fetchedAt: Date.now(),
+            chain: {
+                id: 123,
+                current: 87,
+                maximum: 100
+            }
+        };
 
-    scheduler.start();
+        scheduler.start();
 
-    await flush();
+        await flush();
 
-    expect(dependencies.refresh)
-        .not.toHaveBeenCalled();
+        expect(dependencies.refresh)
+            .not.toHaveBeenCalled();
+    });
+
+    it("refreshes when existing information becomes stale", async () => {
+        const {
+            scheduler,
+            dependencies,
+            state
+        } = setup();
+
+        state.bars = {
+            fetchedAt: Date.now(),
+            bars: {
+                energy: { current: 85, maximum: 150 },
+                nerve: { current: 42, maximum: 60 },
+                happy: { current: 4200, maximum: 4500 },
+                life: { current: 3200, maximum: 3200 }
+            }
+        };
+
+        state.chain = {
+            fetchedAt: Date.now(),
+            chain: {
+                id: 123,
+                current: 87,
+                maximum: 100
+            }
+        };
+
+        scheduler.start();
+
+        await flush();
+
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(dependencies.refresh)
+            .toHaveBeenCalledTimes(1);
+    });
+
+    it("does not suspend when the request budget is unavailable", async () => {
+        const {
+            scheduler,
+            dependencies
+        } = setup();
+
+        dependencies.acquireBudget
+            .mockResolvedValue(false);
+
+        scheduler.start();
+
+        await flush();
+
+        expect(dependencies.refresh)
+            .not.toHaveBeenCalled();
+
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
 });
 
-it("refreshes when existing information becomes stale", async () => {
-    const {
-        scheduler,
-        dependencies,
-        state
-    } = setup();
+describe("PlayerRefreshScheduler consent protection", () => {
+    it("does not refresh under an obsolete consent grant", async () => {
+        const {
+            scheduler,
+            dependencies
+        } = setup();
 
-    state.bars = {
-        fetchedAt: Date.now(),
-        bars: {
-            energy: { current: 85, maximum: 150 },
-            nerve: { current: 42, maximum: 60 },
-            happy: { current: 4200, maximum: 4500 },
-            life: { current: 3200, maximum: 3200 }
-        }
-    };
+        dependencies.acquireBudget.mockImplementation(
+            async () => {
+                dependencies.isRequestCurrent
+                    .mockReturnValue(false);
 
-    state.chain = {
-        fetchedAt: Date.now(),
-        chain: {
-            id: 123,
-            current: 87,
-            maximum: 100
-        }
-    };
+                return true;
+            }
+        );
 
-    scheduler.start();
+        scheduler.start();
 
-    await flush();
+        await flush();
 
-    await vi.advanceTimersByTimeAsync(30_000);
+        expect(dependencies.refresh)
+            .not.toHaveBeenCalled();
 
-    expect(dependencies.refresh)
-        .toHaveBeenCalledTimes(1);
-});
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
 
-it("does not suspend when the request budget is unavailable", async () => {
-    const {
-        scheduler,
-        dependencies
-    } = setup();
+    it("does not suspend replacement consent after an obsolete request fails", async () => {
+        const {
+            scheduler,
+            dependencies,
+            state
+        } = setup();
 
-    dependencies.acquireBudget
-        .mockResolvedValue(false);
+        dependencies.refresh.mockImplementation(
+            async () => {
+                dependencies.isRequestCurrent
+                    .mockReturnValue(false);
 
-    scheduler.start();
+                state.status = "error";
 
-    await flush();
+                state.failure = {
+                    action: "stop",
+                    code: 2
+                };
+            }
+        );
 
-    expect(dependencies.refresh)
-        .not.toHaveBeenCalled();
+        scheduler.start();
 
-    expect(dependencies.suspend)
-        .not.toHaveBeenCalled();
-});
+        await flush();
+
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
+
+    it("ignores unexpected errors from obsolete requests", async () => {
+        const {
+            scheduler,
+            dependencies
+        } = setup();
+
+        dependencies.refresh.mockImplementation(
+            async () => {
+                dependencies.isRequestCurrent
+                    .mockReturnValue(false);
+
+                throw new Error("Obsolete request");
+            }
+        );
+
+        scheduler.start();
+
+        await flush();
+
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
+
+    it("ignores request failures after suspension is reset", async () => {
+        const {
+            scheduler,
+            dependencies
+        } = setup();
+
+        dependencies.refresh.mockImplementation(
+            async () => {
+                scheduler.resetSuspension();
+
+                throw new Error("Obsolete request");
+            }
+        );
+
+        scheduler.start();
+
+        await flush();
+
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
+
+    it("does not suspend after being stopped during a request", async () => {
+        const {
+            scheduler,
+            dependencies
+        } = setup();
+
+        dependencies.refresh.mockImplementation(
+            async () => {
+                scheduler.stop();
+
+                throw new Error("Stopped request");
+            }
+        );
+
+        scheduler.start();
+
+        await flush();
+
+        expect(dependencies.suspend)
+            .not.toHaveBeenCalled();
+    });
 });

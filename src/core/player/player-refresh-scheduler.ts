@@ -11,6 +11,8 @@ export interface PlayerRefreshDependencies {
 
     acquireBudget(): Promise<boolean>;
 
+    isRequestCurrent(): boolean;
+
     refresh(): Promise<void>;
 
     getState(): PlayerDataState;
@@ -80,6 +82,8 @@ export class PlayerRefreshScheduler {
     }
 
     public resetSuspension(): void {
+        this.generation++;
+
         this.suspended = false;
 
         this.nextAllowedAt = 0;
@@ -166,14 +170,18 @@ export class PlayerRefreshScheduler {
             if (
                 !acquired ||
                 generation !== this.generation ||
-                !this.canRefresh()
+                !this.canRefresh() ||
+                !this.dependencies.isRequestCurrent()
             ) {
                 return;
             }
             const requestStartedAt = this.now();
             await this.dependencies.refresh();
 
-            if (generation !== this.generation) {
+            if (
+                generation !== this.generation ||
+                !this.dependencies.isRequestCurrent()
+            ) {
                 return;
             }
 
@@ -212,7 +220,12 @@ export class PlayerRefreshScheduler {
                 API_POLICIES.PLAYER_REFRESH_INTERVAL_MS;
 
         } catch {
-            this.suspend();
+            if (
+                generation === this.generation &&
+                this.dependencies.isRequestCurrent()
+            ) {
+                this.suspend();
+            }
         } finally {
             this.busy = false;
 

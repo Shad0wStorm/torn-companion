@@ -1,23 +1,38 @@
-import { PlayerRefreshScheduler } from
-    "./player-refresh-scheduler";
+import {
+    PlayerRefreshScheduler
+} from "./player-refresh-scheduler";
 
-import { playerData } from
-    "./player-data";
+import { playerData } from "./player-data";
 
 import {
-    automaticRetrieval,
-    hasAutomaticRetrievalConsent
+    automaticRetrieval
 } from "../api/automatic-retrieval";
 
-import { automaticRequestBudget } from
-    "../api/automatic-request-budget";
+import {
+    automaticRequestBudget
+} from "../api/automatic-request-budget";
 
-import { apiKeyService } from
-    "../api/credentials";
+import {
+    apiKeyService
+} from "../api/credentials";
 
-let requestKey: string | null = null;
+import {
+    captureAutomaticConsentContext,
+    isAutomaticConsentContextCurrent,
+    type AutomaticConsentContext
+} from "../api/automatic-consent-context";
 
-let requestRevision: number | null = null;
+let requestContext: AutomaticConsentContext | null =
+    null;
+
+function isRequestCurrent(): boolean {
+    return (
+        requestContext !== null &&
+        isAutomaticConsentContextCurrent(
+            requestContext
+        )
+    );
+}
 
 export const playerRefreshScheduler =
     new PlayerRefreshScheduler({
@@ -28,57 +43,34 @@ export const playerRefreshScheduler =
             document.visibilityState === "visible",
 
         acquireBudget: async () => {
-            requestKey = null;
-            requestRevision = null;
+            requestContext = null;
 
-            const key = apiKeyService.getKey();
+            const context =
+                await captureAutomaticConsentContext();
 
-            const revision =
-                apiKeyService.getRevision();
-
-            if (!key) {
-                return false;
-            }
-
-            const consentValid =
-                await hasAutomaticRetrievalConsent();
-
-            if (!consentValid) {
+            if (context === null) {
                 return false;
             }
 
             const acquired =
                 await automaticRequestBudget.tryAcquire();
 
-            if (!acquired) {
-                return false;
-            }
-
-            const consentStillValid =
-                await hasAutomaticRetrievalConsent();
-
-            const credentialsUnchanged =
-                key === apiKeyService.getKey() &&
-                revision === apiKeyService.getRevision();
-
             if (
-                !consentStillValid ||
-                !credentialsUnchanged
+                !acquired ||
+                !isAutomaticConsentContextCurrent(context)
             ) {
                 return false;
             }
 
-            requestKey = key;
-            requestRevision = revision;
+            requestContext = context;
 
             return true;
         },
 
+        isRequestCurrent,
+
         refresh: async () => {
-            if (
-                requestKey !== apiKeyService.getKey() ||
-                requestRevision !== apiKeyService.getRevision()
-            ) {
+            if (!isRequestCurrent()) {
                 return;
             }
 
@@ -91,15 +83,12 @@ export const playerRefreshScheduler =
             playerData.getState(),
 
         suspend: () => {
-            const failure =
-                playerData.getState().failure;
-
-            if (
-                requestKey !== apiKeyService.getKey() ||
-                requestRevision !== apiKeyService.getRevision()
-            ) {
+            if (!isRequestCurrent()) {
                 return;
             }
+
+            const failure =
+                playerData.getState().failure;
 
             automaticRetrieval.revoke();
 

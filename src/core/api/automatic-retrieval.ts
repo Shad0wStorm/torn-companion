@@ -23,8 +23,8 @@ export const AUTOMATIC_CONSENT_STORAGE =
     "torn-companion:automatic-retrieval-consent";
 
 let consentGeneration = 0;
-
 let locallyBlocked = false;
+let revocationFailed = false;
 
 export const automaticRetrieval =
     new AutomaticRetrievalSettings(
@@ -42,6 +42,7 @@ export const automaticRetrieval =
 
                 return (
                     !locallyBlocked &&
+                    !revocationFailed &&
                     enabled === true &&
                     isAutomaticConsentRecord(consent)
                 );
@@ -52,15 +53,51 @@ export const automaticRetrieval =
                     locallyBlocked = true;
                     consentGeneration++;
 
-                    GM_deleteValue(AUTOMATIC_CONSENT_STORAGE);
+                    let consentRemoved = false;
+                    let preferenceDisabled = false;
+
+                    try {
+                        GM_deleteValue(
+                            AUTOMATIC_CONSENT_STORAGE
+                        );
+
+                        consentRemoved = true;
+                    } catch {
+                        // Continue attempting persistent revocation.
+                    }
+
+                    try {
+                        GM_setValue(
+                            AUTOMATIC_RETRIEVAL_STORAGE,
+                            false
+                        );
+
+                        preferenceDisabled = true;
+                    } catch {
+                        // Keep local access blocked.
+                    }
+
+                    revocationFailed = !(
+                        consentRemoved &&
+                        preferenceDisabled
+                    );
+
+                    if (revocationFailed) {
+                        throw new Error(
+                            "Unable to fully revoke automatic retrieval consent."
+                        );
+                    }
+
+                    return;
                 }
 
                 GM_setValue(
                     AUTOMATIC_RETRIEVAL_STORAGE,
-                    enabled
+                    true
                 );
 
-                locallyBlocked = !enabled;
+                locallyBlocked = false;
+                revocationFailed = false;
             }
         },
 
@@ -237,13 +274,13 @@ export async function synchroniseAutomaticRetrieval():
             null
         );
 
-        locallyBlocked = !(
-            enabled === true &&
-
-            isAutomaticConsentRecord(consent) &&
-
-            consent.credentialFingerprint ===
-            fingerprint
+        locallyBlocked = (
+            revocationFailed || 
+            !(
+                enabled === true &&
+                isAutomaticConsentRecord(consent) &&
+                consent.credentialFingerprint === fingerprint
+            )
         );
     } catch {
         // Fail closed if consent cannot be verified.

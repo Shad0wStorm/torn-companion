@@ -1,25 +1,11 @@
 import { apiKeyService } from "../../api/credentials";
-
-import {
-    getCurrentAutomaticConsentGrantId
-} from "../../api/automatic-retrieval";
-
-import {
-    createConsentGrantId
-} from "../../api/consent-grant";
-
-import {
-    isPlayerCacheConsentRecord
-} from "../../api/consent-record";
-
-import {
-    createCredentialFingerprint
-} from "../../api/credential-fingerprint";
-
-import {
-    EventService
-} from "../../events/event-service";
+import { getCurrentAutomaticConsentGrantId } from "../../api/automatic-retrieval";
+import { createConsentGrantId } from "../../api/consent-grant";
+import { isPlayerCacheConsentRecord } from "../../api/consent-record";
+import { createCredentialFingerprint } from "../../api/credential-fingerprint";
+import { EventService } from "../../events/event-service";
 import type { PreferenceChangeOrigin } from "../../api/automatic-retrieval-settings";
+import { captureAutomaticConsentContext, isAutomaticConsentContextCurrent } from "../../api/automatic-consent-context";
 
 export const PLAYER_CACHE_CONSENT_STORAGE =
     "torn-companion:player-cache-consent";
@@ -33,6 +19,7 @@ const changes = new EventService<PlayerCacheConsentChange>();
 
 let generation = 0;
 let locallyBlocked = false;
+let revocationFailed = false;
 
 function readPlayerCacheConsentGrantId(
     fingerprint: string
@@ -73,7 +60,7 @@ function readPlayerCacheConsentGrantId(
 export function getCurrentPlayerCacheConsentGrantId(
     fingerprint: string
 ): string | null {
-    if (locallyBlocked) {
+    if (locallyBlocked || revocationFailed) {
         return null;
     }
 
@@ -125,6 +112,7 @@ export function revokePlayerCacheConsent(): boolean {
     locallyBlocked = true;
 
     let removed = false;
+    let invalidated = false;
 
     try {
         GM_deleteValue(
@@ -136,12 +124,29 @@ export function revokePlayerCacheConsent(): boolean {
         // Keep local cache access blocked.
     }
 
+    if (!removed) {
+        try {
+            GM_setValue(
+                PLAYER_CACHE_CONSENT_STORAGE,
+                null
+            );
+
+            invalidated = true;
+        } catch {
+            // Keep local cache access blocked.
+        }
+    }
+
+    revocationFailed = !(
+        removed || invalidated
+    )
+
     changes.emit({
         enabled: false,
         origin: "local"
     });
 
-    return removed;
+    return removed || invalidated;
 }
 
 export async function enablePlayerCacheConsent():
@@ -149,36 +154,22 @@ export async function enablePlayerCacheConsent():
     const currentGeneration = ++generation;
 
     try {
-        const key = apiKeyService.getKey();
-
-        const revision =
-            apiKeyService.getRevision();
-
-        if (!key) {
-            return false;
-        }
-
-        const fingerprint =
-            await createCredentialFingerprint(key);
+        const context =
+            await captureAutomaticConsentContext();
 
         if (
+            context === null ||
             currentGeneration !== generation ||
-
-            key !== apiKeyService.getKey() ||
-
-            revision !== apiKeyService.getRevision()
+            !isAutomaticConsentContextCurrent(context)
         ) {
             return false;
         }
 
-        const automaticGrantId =
-            getCurrentAutomaticConsentGrantId(
-                fingerprint
-            );
+        const fingerprint =
+            context.credentialFingerprint;
 
-        if (automaticGrantId === null) {
-            return false;
-        }
+        const automaticGrantId =
+            context.grantId;
 
         const existingGrantId =
             getCurrentPlayerCacheConsentGrantId(
@@ -201,6 +192,7 @@ export async function enablePlayerCacheConsent():
         );
 
         locallyBlocked = false;
+        revocationFailed = false;
 
         if (
             getCurrentPlayerCacheConsentGrantId(
@@ -208,6 +200,7 @@ export async function enablePlayerCacheConsent():
             ) !== grantId
         ) {
             locallyBlocked = true;
+            revocationFailed = true;
 
             return false;
         }
@@ -222,6 +215,7 @@ export async function enablePlayerCacheConsent():
         return false;
     }
 }
+
 
 export function subscribePlayerCacheConsent(
     listener: (
@@ -260,6 +254,7 @@ export async function synchronisePlayerCacheConsent(): Promise<void> {
         }
 
         locallyBlocked = (
+            revocationFailed ||
             readPlayerCacheConsentGrantId(
                 fingerprint
             ) === null

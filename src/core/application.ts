@@ -6,7 +6,7 @@ import { playerRefreshScheduler } from './player/player-refresh';
 import { automaticRetrieval, AUTOMATIC_RETRIEVAL_STORAGE } from './api/automatic-retrieval';
 import { playerData } from './player/player-data';
 import { playerCache } from './player/cache/player-cache';
-import { subscribePlayerCacheConsent } from './player/cache/player-cache-consent';
+import { subscribePlayerCacheConsent, getCurrentPlayerCacheConsentGrantId } from './player/cache/player-cache-consent';
 import { clock } from './time/clock';
 
 export class Application {
@@ -160,7 +160,15 @@ export class Application {
     private async initialisePlayerData(generation: number): Promise<void> {
         try {
             await playerData.restore(
-                () => playerCache.load()
+                () => playerCache.load(),
+                false,
+                cached => (
+                    this.initialised &&
+                    generation === this.startupGeneration &&
+                    getCurrentPlayerCacheConsentGrantId(
+                        cached.snapshot.credentialFingerprint
+                    ) === cached.snapshot.consentGrantId
+                )
             );
         } catch {
             logger.warn("Unable to restore cached player data.");

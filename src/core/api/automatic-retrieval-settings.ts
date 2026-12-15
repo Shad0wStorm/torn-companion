@@ -25,7 +25,7 @@ export class AutomaticRetrievalSettings {
 
         private readonly hasCredentials:
             () => boolean
-    ) {}
+    ) { }
 
     public isEnabled(): boolean {
         try {
@@ -49,6 +49,13 @@ export class AutomaticRetrievalSettings {
 
             this.storage.setEnabled(enabled);
         } catch {
+            if (!enabled && !this.isEnabled()) {
+                this.changes.emit({
+                    enabled: false,
+                    origin: "local"
+                });
+            }
+
             return false;
         }
 
