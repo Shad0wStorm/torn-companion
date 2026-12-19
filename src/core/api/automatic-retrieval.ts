@@ -25,6 +25,7 @@ export const AUTOMATIC_CONSENT_STORAGE =
 let consentGeneration = 0;
 let locallyBlocked = false;
 let revocationFailed = false;
+let enabledAuthorised = false;
 
 export const automaticRetrieval =
     new AutomaticRetrievalSettings(
@@ -91,6 +92,12 @@ export const automaticRetrieval =
                     return;
                 }
 
+                if (!enabledAuthorised) {
+                    throw new Error(
+                        "Explicit automatic retrieval consent is required."
+                    );
+                }
+
                 GM_setValue(
                     AUTOMATIC_RETRIEVAL_STORAGE,
                     true
@@ -148,7 +155,16 @@ export async function enableAutomaticRetrieval():
             }
         );
 
-        if (!automaticRetrieval.setEnabled(true)) {
+        let enabled = false;
+        enabledAuthorised = true;
+
+        try {
+            enabled = automaticRetrieval.setEnabled(true);
+        } finally {
+            enabledAuthorised = false;
+        }
+
+        if (!enabled) {
             automaticRetrieval.revoke();
 
             return false;
@@ -291,6 +307,11 @@ export async function synchroniseAutomaticRetrieval():
     }
 }
 
-apiKeyService.subscribe(() => {
+apiKeyService.subscribe(event => {
+    if (event.reason === "external") {
+        void synchroniseAutomaticRetrieval();
+        return;
+    }
+    
     automaticRetrieval.revoke();
 });

@@ -482,3 +482,120 @@ describe("PlayerDataService", () => {
         ).toBe(85);
     });
 });
+
+describe("PlayerDataService request authorisation", () => {
+    it("does not start an unauthorised refresh", async () => {
+        const { service, source } = setup();
+
+        await service.refresh({
+            forceRefresh: true,
+            canRequest: () => false
+        });
+
+        expect(source.getPlayerBars)
+            .not.toHaveBeenCalled();
+
+        expect(source.getPlayerChain)
+            .not.toHaveBeenCalled();
+
+        expect(service.getState().status)
+            .toBe("idle");
+    });
+
+    it("cancels refresh before deferred retrieval", async () => {
+        const { service, source } = setup();
+
+        let authorised = true;
+
+        const pending = service.refresh({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        authorised = false;
+
+        await pending;
+
+        expect(source.getPlayerBars)
+            .not.toHaveBeenCalled();
+
+        expect(source.getPlayerChain)
+            .not.toHaveBeenCalled();
+
+        expect(service.getState().status)
+            .toBe("idle");
+    });
+
+    it("discards results after authorisation is withdrawn", async () => {
+        const { service, source, bars } = setup();
+
+        let authorised = true;
+
+        source.getPlayerBars
+            .mockImplementationOnce(async () => {
+                authorised = false;
+
+                return bars;
+            });
+
+        await service.refresh({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        expect(service.getState().status)
+            .toBe("idle");
+
+        expect(service.getState().bars)
+            .toBeNull();
+
+        expect(service.getState().chain)
+            .toBeNull();
+    });
+
+    it("allows manual retrieval after automatic cancellation", async () => {
+        const { service, source } = setup();
+
+        let authorised = true;
+
+        const automatic = service.refresh({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        authorised = false;
+
+        const manual = service.refresh();
+
+        await Promise.all([
+            automatic,
+            manual
+        ]);
+
+        expect(service.getState().status)
+            .toBe("ready");
+
+        expect(source.getPlayerBars)
+            .toHaveBeenCalledTimes(1);
+
+        expect(source.getPlayerChain)
+            .toHaveBeenCalledTimes(1);
+    });
+
+    it("fails closed when authorisation cannot be checked", async () => {
+        const { service, source } = setup();
+
+        await service.refresh({
+            forceRefresh: true,
+            canRequest: () => {
+                throw new Error("Unavailable");
+            }
+        });
+
+        expect(source.getPlayerBars)
+            .not.toHaveBeenCalled();
+
+        expect(service.getState().status)
+            .toBe("idle");
+    });
+});

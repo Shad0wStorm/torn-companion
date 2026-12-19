@@ -56,8 +56,8 @@ export class PlayerDataService {
     private readonly changes =
         new EventService<PlayerDataState>();
 
-    private pending:
-        Promise<void> | null = null;
+    private pending: Promise<void> | null = null;
+    private pendingAutomatic = false;
 
     private generation = 0;
 
@@ -195,12 +195,54 @@ export class PlayerDataService {
         }
     }
 
+    private isRequestAuthorised(
+        options: ApiRequestOptions
+    ): boolean {
+        try {
+            return (
+                options.canRequest === undefined ||
+                options.canRequest() === true
+            );
+        } catch {
+            return false;
+        }
+    }
+
+    private cancelUnauthorisedRequest(
+        options: ApiRequestOptions,
+        generation: number
+    ): boolean {
+        if (generation !== this.generation) {
+            return true;
+        }
+
+        if (this.isRequestAuthorised(options)) {
+            return false;
+        }
+
+        this.clear();
+
+        return true;
+    }
+
     public refresh(
         options: ApiRequestOptions = {
             forceRefresh: true
         }
     ): Promise<void> {
+        if (!this.isRequestAuthorised(options)) {
+            return Promise.resolve();
+        }
+
         if (this.pending) {
+            if (this.pendingAutomatic && options.canRequest === undefined) {
+                return this.pending.then(() => {
+                    if (this.state.status === "idle") {
+                        return this.refresh(options);
+                    }
+                });
+            }
+
             return this.pending;
         }
 
@@ -208,7 +250,12 @@ export class PlayerDataService {
 
         const request = Promise.resolve()
             .then(() => {
-                if (generation !== this.generation) {
+                if (
+                    this.cancelUnauthorisedRequest(
+                        options,
+                        generation
+                    )
+                ) {
                     return;
                 }
 
@@ -220,10 +267,12 @@ export class PlayerDataService {
             .finally(() => {
                 if (this.pending === request) {
                     this.pending = null;
+                    this.pendingAutomatic = false;
                 }
             });
 
         this.pending = request;
+        this.pendingAutomatic = options.canRequest !== undefined;
 
         this.updateState({
             status: "loading",
@@ -250,7 +299,7 @@ export class PlayerDataService {
             }
         }
 
-        if (generation !== this.generation) {
+        if (this.cancelUnauthorisedRequest(options, generation)) {
             return;
         }
 
@@ -264,7 +313,7 @@ export class PlayerDataService {
             )
         ]);
 
-        if (generation !== this.generation) {
+        if (this.cancelUnauthorisedRequest(options, generation)) {
             return;
         }
 
@@ -332,6 +381,7 @@ export class PlayerDataService {
 
         if (
             generation === this.generation &&
+            this.isRequestAuthorised(options) &&
             this.persistence &&
             cacheContext &&
             bars &&
@@ -397,6 +447,7 @@ export class PlayerDataService {
         this.generation++;
 
         this.pending = null;
+        this.pendingAutomatic = false;
 
         this.updateState(
             createInitialState()

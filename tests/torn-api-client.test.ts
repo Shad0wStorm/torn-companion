@@ -455,3 +455,175 @@ describe("Torn API Client", () => {
             );
     });
 });
+
+describe("Torn API request authorisation", () => {
+    const testKey = "1234567890abcdef";
+
+    function setupAuthorisation() {
+        const transport = vi.fn<ApiTransport>()
+            .mockResolvedValue({
+                status: 200,
+
+                body: JSON.stringify({
+                    bars: {
+                        energy: {
+                            current: 85,
+                            maximum: 150
+                        },
+                        nerve: {
+                            current: 42,
+                            maximum: 60
+                        },
+                        happy: {
+                            current: 4200,
+                            maximum: 4500
+                        },
+                        life: {
+                            current: 3200,
+                            maximum: 3200
+                        },
+                        chain: {
+                            id: 123,
+                            current: 87,
+                            max: 100
+                        }
+                    }
+                })
+            });
+
+        const client = new TornApiClient(
+            () => testKey,
+            transport
+        );
+
+        return { client, transport };
+    }
+
+    it("rejects unauthorised requests before transport", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        await expect(
+            client.getPlayerBars({
+                forceRefresh: true,
+                canRequest: () => false
+            })
+        ).rejects.toThrow(
+            "Request authorisation is no longer valid."
+        );
+
+        expect(transport).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when authorisation throws", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        await expect(
+            client.getPlayerBars({
+                forceRefresh: true,
+                canRequest: () => {
+                    throw new Error("Unavailable");
+                }
+            })
+        ).rejects.toThrow(
+            "Request authorisation is no longer valid."
+        );
+
+        expect(transport).not.toHaveBeenCalled();
+    });
+
+    it("rejects consent withdrawn before deferred execution", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        let authorised = true;
+
+        const pending = client.getPlayerBars({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        authorised = false;
+
+        await expect(pending).rejects.toThrow(
+            "Request authorisation is no longer valid."
+        );
+
+        expect(transport).not.toHaveBeenCalled();
+    });
+
+    it("deduplicates requests sharing the same authorisation", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        const options = {
+            forceRefresh: true,
+            canRequest: () => true
+        };
+
+        await Promise.all([
+            client.getPlayerBars(options),
+            client.getPlayerChain(options)
+        ]);
+
+        expect(transport).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not apply automatic restrictions to manual requests", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        let authorised = true;
+
+        const automatic = client.getPlayerBars({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        const manual = client.getPlayerBars();
+
+        authorised = false;
+
+        const results = await Promise.allSettled([
+            automatic,
+            manual
+        ]);
+
+        expect(results[0].status).toBe("rejected");
+        expect(results[1].status).toBe("fulfilled");
+
+        expect(transport).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects responses after authorisation is withdrawn", async () => {
+        const { client, transport } =
+            setupAuthorisation();
+
+        let authorised = true;
+
+        const response = await transport(
+            "https://api.torn.com/v2/user/bars",
+            testKey
+        );
+
+        transport.mockClear();
+
+        transport.mockImplementationOnce(async () => {
+            authorised = false;
+
+            return response;
+        });
+
+        await expect(
+            client.getPlayerBars({
+                forceRefresh: true,
+                canRequest: () => authorised
+            })
+        ).rejects.toThrow(
+            "Request authorisation is no longer valid."
+        );
+
+        expect(transport).toHaveBeenCalledTimes(1);
+    });
+});

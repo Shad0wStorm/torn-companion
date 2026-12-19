@@ -70,12 +70,19 @@ export const playerRefreshScheduler =
         isRequestCurrent,
 
         refresh: async () => {
-            if (!isRequestCurrent()) {
+            const context = requestContext;
+
+            if (
+                context === null ||
+                !isAutomaticConsentContextCurrent(context) 
+            ) {
                 return;
             }
 
             await playerData.refresh({
-                forceRefresh: true
+                forceRefresh: true,
+
+                canRequest: () => isAutomaticConsentContextCurrent(context)
             });
         },
 

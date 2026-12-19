@@ -27,6 +27,9 @@ export class TornApiClient {
     private readonly requestCoordinator = new RequestCoordinator<ApiResponseSnapshot>();
     private readonly responseCache = new ResponseCache<ApiResponseSnapshot>();
 
+    private readonly authorisationScopes = new WeakMap<() => boolean, number>();
+    private nextAuthorisationScope = 0;
+
     private credentialScope: {
         key: string | null;
         revision: number;
@@ -79,9 +82,55 @@ export class TornApiClient {
         }
     }
 
+    private getRequestKey(
+        endpoint: string,
+        canRequest?: () => boolean
+    ): string {
+        if (canRequest === undefined) {
+            return `${endpoint}:manual`;
+        }
+
+        let scope = this.authorisationScopes.get(canRequest);
+
+        if (scope === undefined) {
+            scope = ++this.nextAuthorisationScope;
+
+            this.authorisationScopes.set(
+                canRequest,
+                scope
+            );
+        }
+
+        return `${endpoint}:automatic:${scope}`;
+    }
+
+    private assertRequestAuthorised(
+        canRequest?: () => boolean
+    ): void {
+        if (canRequest === undefined) {
+            return;
+        }
+
+        let authorised = false;
+
+        try {
+            authorised = canRequest() === true;
+        } catch {
+            // Fail closed when authorisation cannot be verified.
+        }
+
+        if (!authorised) {
+            throw new ApiError(
+                "Request authorisation is no longer valid."
+            );
+        }
+    }
     private async request(
-        endpoint: string
+        endpoint: string,
+        canRequest?: () => boolean
     ): Promise<ApiResponseSnapshot> {
+        this.assertRequestAuthorised(canRequest);
+
         const apiKey = this.getApiKey();
 
         const credentialRevision =
@@ -99,13 +148,16 @@ export class TornApiClient {
         }
 
         const data = await this.requestCoordinator.execute(
-            endpoint,
+            this.getRequestKey(endpoint, canRequest),
             () => this.executeRequest(
                 endpoint,
                 apiKey,
-                credentialRevision
+                credentialRevision,
+                canRequest
             )
         );
+
+        this.assertRequestAuthorised(canRequest);
 
         this.assertCredentialsUnchanged(
             apiKey,
@@ -118,8 +170,10 @@ export class TornApiClient {
     private async executeRequest(
         endpoint: string,
         apiKey: string,
-        credentialRevision: number
+        credentialRevision: number,
+        canRequest?: () => boolean
     ): Promise<ApiResponseSnapshot> {
+        this.assertRequestAuthorised(canRequest)
         this.assertCredentialsUnchanged(
             apiKey,
             credentialRevision
@@ -136,6 +190,7 @@ export class TornApiClient {
         let response;
 
         try {
+            this.assertRequestAuthorised(canRequest);
             response = await this.transport(
                 url,
                 apiKey
@@ -257,6 +312,8 @@ export class TornApiClient {
     private async getPlayerSnapshot(
         options: ApiRequestOptions
     ): Promise<ApiResponseSnapshot> {
+        this.assertRequestAuthorised(options.canRequest);
+
         const endpoint = "user/bars";
         const apiKey = this.getApiKey();
         const revision = this.getCredentialRevision();
@@ -284,7 +341,12 @@ export class TornApiClient {
             }
         }
 
-        const snapshot = await this.request(endpoint);
+        const snapshot = await this.request(
+            endpoint,
+            options.canRequest
+        );
+
+        this.assertRequestAuthorised(options.canRequest);
 
         this.assertCredentialsUnchanged(
             apiKey,
@@ -333,6 +395,7 @@ export class TornApiClient {
 
         const snapshot =
             await this.getPlayerSnapshot(options);
+        this.assertRequestAuthorised(options.canRequest);
 
         if (!apiKey) {
             throw new ApiError(
@@ -363,6 +426,8 @@ export class TornApiClient {
 
         const snapshot =
             await this.getPlayerSnapshot(options);
+
+        this.assertRequestAuthorised(options.canRequest);
 
         if (!apiKey) {
             throw new ApiError(

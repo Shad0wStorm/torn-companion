@@ -20,12 +20,18 @@ export interface AutomaticConsentContext {
     readonly credentialRevision: number;
 }
 
+const contextCredentials = new WeakMap<AutomaticConsentContext, string>();
+
 export function isAutomaticConsentContextCurrent(
     context: AutomaticConsentContext
 ): boolean {
     try {
+        const originalKey =
+            contextCredentials.get(context);
+
         return (
-            apiKeyService.hasKey() &&
+            originalKey !== undefined &&
+            originalKey === apiKeyService.getKey() &&
             apiKeyService.getRevision() ===
                 context.credentialRevision &&
             getCurrentAutomaticConsentGrantId(
@@ -75,6 +81,8 @@ export async function captureAutomaticConsentContext():
                 grantId: originalGrantId,
                 credentialRevision: revision
             });
+        
+        contextCredentials.set(context, key);
 
         return isAutomaticConsentContextCurrent(context)
             ? context

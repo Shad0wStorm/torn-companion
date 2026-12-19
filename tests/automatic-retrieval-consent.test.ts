@@ -62,6 +62,9 @@ const deleteStorage = vi.fn(
 let consent: typeof import(
     "../src/core/api/automatic-retrieval"
 );
+let contextService: typeof import (
+    "../src/core/api/automatic-consent-context"
+);
 
 beforeEach(async () => {
     vi.resetModules();
@@ -106,6 +109,10 @@ beforeEach(async () => {
     consent = await import(
         "../src/core/api/automatic-retrieval"
     );
+    contextService = await import(
+        "../src/core/api/automatic-consent-context"
+    );
+
 });
 
 afterEach(() => {
@@ -275,12 +282,22 @@ describe("Automatic retrieval consent lifecycle", () => {
         await consent.enableAutomaticRetrieval();
 
         const listener =
-            mocks.subscribe.mock.calls[0][0] as () => void;
+            mocks.subscribe.mock.calls[0][0] as (
+                event: {
+                    type: "credentials-changed";
+                    reason: "saved" | "removed" | "external";
+                    timestamp: number;
+                }
+            ) => void;
 
         mocks.getKey.mockReturnValue("test-key-b");
         mocks.getRevision.mockReturnValue(1);
 
-        listener();
+        listener({
+            type: "credentials-changed",
+            reason: "saved",
+            timestamp: Date.now()
+        });
 
         expect(
             consent.automaticRetrieval.isEnabled()
@@ -783,3 +800,306 @@ describe("Automatic retrieval synchronisation", () => {
     });
 });
 
+describe("Automatic retrieval enable protection", () => {
+    it("rejects direct enable without explicit consent", () => {
+        expect(
+            consent.automaticRetrieval.setEnabled(true)
+        ).toBe(false);
+
+        expect(
+            consent.automaticRetrieval.isEnabled()
+        ).toBe(false);
+    });
+
+    it("allows enable through explicit consent", async () => {
+        expect(
+            await consent.enableAutomaticRetrieval()
+        ).toBe(true);
+
+        expect(
+            consent.automaticRetrieval.isEnabled()
+        ).toBe(true);
+    });
+
+    it("rejects direct enable after revocation", async () => {
+        expect(
+            await consent.enableAutomaticRetrieval()
+        ).toBe(true);
+
+        expect(
+            consent.automaticRetrieval.revoke()
+        ).toBe(true);
+
+        expect(
+            consent.automaticRetrieval.setEnabled(true)
+        ).toBe(false);
+
+        expect(
+            consent.automaticRetrieval.isEnabled()
+        ).toBe(false);
+    });
+});
+
+describe("Automatic consent context", () => {
+    async function captureValidContext() {
+        expect(
+            await consent.enableAutomaticRetrieval()
+        ).toBe(true);
+
+        const context =
+            await contextService.captureAutomaticConsentContext();
+
+        if (context === null) {
+            throw new Error("Expected a valid consent context.");
+        }
+
+        return context;
+    }
+
+    it("captures a valid consent context", async () => {
+        const context = await captureValidContext();
+
+        expect(context.credentialFingerprint)
+            .toBe(TEST_FINGERPRINT);
+
+        expect(context.credentialRevision)
+            .toBe(0);
+
+        expect(isConsentGrantId(context.grantId))
+            .toBe(true);
+
+        expect(Object.isFrozen(context))
+            .toBe(true);
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(context)
+        ).toBe(true);
+    });
+
+    it("rejects capture without credentials", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        mocks.getKey.mockReturnValue(null);
+
+        expect(
+            await contextService.captureAutomaticConsentContext()
+        ).toBeNull();
+    });
+
+    it("rejects capture without automatic consent", async () => {
+        expect(
+            await contextService.captureAutomaticConsentContext()
+        ).toBeNull();
+    });
+
+    it("invalidates context when credential revision changes", async () => {
+        const context = await captureValidContext();
+
+        mocks.getRevision.mockReturnValue(1);
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(context)
+        ).toBe(false);
+    });
+
+    it("invalidates context when the key changes without a revision change", async () => {
+        const context = await captureValidContext();
+
+        mocks.getKey.mockReturnValue("test-key-b");
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(context)
+        ).toBe(false);
+    });
+
+    it("invalidates context after consent is revoked", async () => {
+        const context = await captureValidContext();
+
+        consent.automaticRetrieval.revoke();
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(context)
+        ).toBe(false);
+    });
+
+    it("invalidates context after consent is replaced", async () => {
+        const original = await captureValidContext();
+
+        consent.automaticRetrieval.revoke();
+
+        const replacement = await captureValidContext();
+
+        expect(replacement.grantId)
+            .not.toBe(original.grantId);
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(original)
+        ).toBe(false);
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(replacement)
+        ).toBe(true);
+    });
+
+    it("rejects manually constructed contexts", async () => {
+        const original = await captureValidContext();
+
+        const constructed = {
+            ...original
+        };
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(constructed)
+        ).toBe(false);
+    });
+
+    it("rejects capture when fingerprint generation fails", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        mocks.fingerprint.mockRejectedValueOnce(
+            new Error("Fingerprint failed")
+        );
+
+        expect(
+            await contextService.captureAutomaticConsentContext()
+        ).toBeNull();
+    });
+
+    it("rejects capture when consent is replaced during fingerprint generation", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        let resolveFingerprint!: (value: string) => void;
+
+        mocks.fingerprint.mockImplementationOnce(
+            () => new Promise<string>(resolve => {
+                resolveFingerprint = resolve;
+            })
+        );
+
+        const pending =
+            contextService.captureAutomaticConsentContext();
+
+        consent.automaticRetrieval.revoke();
+
+        expect(
+            await consent.enableAutomaticRetrieval()
+        ).toBe(true);
+
+        resolveFingerprint(TEST_FINGERPRINT);
+
+        expect(await pending).toBeNull();
+    });
+
+    it("fails closed when storage cannot be read", async () => {
+        const context = await captureValidContext();
+
+        readStorage.mockImplementation(() => {
+            throw new Error("Storage unavailable");
+        });
+
+        expect(
+            contextService.isAutomaticConsentContextCurrent(context)
+        ).toBe(false);
+
+        expect(
+            await contextService.captureAutomaticConsentContext()
+        ).toBeNull();
+    });
+
+    it("rejects capture when credentials change during fingerprint generation", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        let resolveFingerprint!: (value: string) => void;
+
+        mocks.fingerprint.mockImplementationOnce(
+            () => new Promise<string>(resolve => {
+                resolveFingerprint = resolve;
+            })
+        );
+
+        const pending =
+            contextService.captureAutomaticConsentContext();
+
+        mocks.getKey.mockReturnValue("test-key-b");
+
+        resolveFingerprint(TEST_FINGERPRINT);
+
+        expect(await pending).toBeNull();
+    });
+});
+
+describe("External credential synchronisation", () => {
+    function notifyExternalChange() {
+        const listener =
+            mocks.subscribe.mock.calls[0][0];
+
+        listener({
+            type: "credentials-changed",
+            reason: "external",
+            timestamp: Date.now()
+        });
+    }
+
+    it("does not rewrite consent following an external credential event", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        const grantId =
+            consent.getCurrentAutomaticConsentGrantId(
+                TEST_FINGERPRINT
+            );
+
+        writeStorage.mockClear();
+        deleteStorage.mockClear();
+
+        notifyExternalChange();
+
+        await vi.waitFor(() => {
+            expect(
+                consent.automaticRetrieval.isEnabled()
+            ).toBe(true);
+        });
+
+        expect(
+            consent.getCurrentAutomaticConsentGrantId(
+                TEST_FINGERPRINT
+            )
+        ).toBe(grantId);
+
+        expect(writeStorage).not.toHaveBeenCalled();
+        expect(deleteStorage).not.toHaveBeenCalled();
+    });
+
+    it("blocks mismatched credentials without rewriting stored consent", async () => {
+        await consent.enableAutomaticRetrieval();
+
+        mocks.getKey.mockReturnValue("test-key-b");
+        mocks.getRevision.mockReturnValue(1);
+
+        mocks.fingerprint.mockResolvedValue(
+            OTHER_FINGERPRINT
+        );
+
+        writeStorage.mockClear();
+        deleteStorage.mockClear();
+
+        const subscriber = vi.fn();
+
+        consent.automaticRetrieval.subscribe(
+            subscriber
+        );
+
+        notifyExternalChange();
+
+        await vi.waitFor(() => {
+            expect(subscriber)
+                .toHaveBeenCalledWith(false, "external");
+        });
+
+        expect(
+            consent.automaticRetrieval.isEnabled()
+        ).toBe(false);
+
+        expect(writeStorage).not.toHaveBeenCalled();
+        expect(deleteStorage).not.toHaveBeenCalled();
+    });
+});

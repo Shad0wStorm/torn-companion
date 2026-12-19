@@ -40,6 +40,7 @@ export interface ApiResponseSnapshot {
 
 export interface ApiRequestOptions {
     forceRefresh?: boolean;
+    canRequest?: () => boolean;
 }
 
 export interface ResourceRegeneration {

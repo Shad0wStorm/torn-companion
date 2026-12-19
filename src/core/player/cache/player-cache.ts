@@ -34,7 +34,8 @@ import {
     hasPlayerCacheConsent,
     getCurrentPlayerCacheConsentGrantId,
     revokePlayerCacheConsent,
-    subscribePlayerCacheConsent
+    subscribePlayerCacheConsent,
+    synchronisePlayerCacheConsent
 } from "./player-cache-consent";
 
 const storage: PlayerSnapshotStorage = {
@@ -96,7 +97,11 @@ export const playerCache =
             cacheMaintenanceLock
     });
 
-apiKeyService.subscribe(() => {
+apiKeyService.subscribe(event => {
+    if (event.reason === "external") {
+        return;
+    }
+
     revokePlayerCacheConsent();
 });
 
@@ -107,7 +112,12 @@ automaticRetrieval.subscribe((enabled, origin) => {
 });
 
 subscribePlayerCacheConsent((enabled, origin) => {
-    if (!enabled && origin === "local") {
-        void playerCache.invalidate();
+    if (origin === "external") {
+        void synchronisePlayerCacheConsent();
+        return;
+    }
+
+    if (!enabled) {
+        revokePlayerCacheConsent();
     }
 })
