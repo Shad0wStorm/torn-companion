@@ -3,18 +3,19 @@ import { getPageContext } from './navigation';
 import { createCompanionPanel, removeCompanionPanel } from "../ui/components/companion-panel";
 import { credentialMonitor, apiKeyService } from './api/credentials';
 import { playerRefreshScheduler } from './player/player-refresh';
-import { 
+import {
     automaticRetrieval, AUTOMATIC_RETRIEVAL_STORAGE,
     AUTOMATIC_CONSENT_STORAGE, synchroniseAutomaticRetrieval
- } from './api/automatic-retrieval';
+} from './api/automatic-retrieval';
 import { playerData } from './player/player-data';
 import { playerCache } from './player/cache/player-cache';
-import { 
+import {
     subscribePlayerCacheConsent, getCurrentPlayerCacheConsentGrantId,
     PLAYER_CACHE_CONSENT_STORAGE, synchronisePlayerCacheConsent
- } from './player/cache/player-cache-consent';
+} from './player/cache/player-cache-consent';
 import { clock } from './time/clock';
 import { PlayerRefreshScheduler } from './player/player-refresh-scheduler';
+import { hasPlayerDataModules } from './module-requirements';
 
 export class Application {
     private initialised = false;
@@ -24,7 +25,8 @@ export class Application {
     private unsubscribeAutomatic: (() => void) | null = null;
     private unsubscribeCacheExpiry: (() => void) | null = null;
 
-    private readonly consentListenerIds: number [] = [];
+    private readonly consentListenerIds: number[] = [];
+    private readonly playerDataRequired = hasPlayerDataModules();
 
     private readonly handleVisibilityChange =
         (): void => {
@@ -42,7 +44,7 @@ export class Application {
             try {
                 const listenerId =
                     GM_addValueChangeListener(
-                        key, 
+                        key,
                         (_name, _oldValue, _newValue, remote) => {
                             if (!remote || !this.initialised) {
                                 return;
@@ -63,7 +65,7 @@ export class Application {
                 this.consentListenerIds.push(listenerId);
             } catch {
                 logger.warn("External consent monitoring unavailable.")
-            }''
+            } ''
         }
     }
 
@@ -95,17 +97,19 @@ export class Application {
                     playerData.clearCachedData();
                 }
 
-                if (enabled) {
+                if (enabled && this.playerDataRequired) {
                     playerRefreshScheduler.resetSuspension();
                     playerRefreshScheduler.wake();
-                    
+
                 }
             });
 
-        document.addEventListener(
-            "visibilitychange",
-            this.handleVisibilityChange
-        );
+        if (this.playerDataRequired) {
+            document.addEventListener(
+                "visibilitychange",
+                this.handleVisibilityChange
+            );
+        }
 
         this.registerConsentListeners();
 
@@ -122,13 +126,15 @@ export class Application {
         this.initialised = true;
         const generation = ++this.startupGeneration;
 
-        this.unsubscribeCacheExpiry =
-            clock.subscribe(() => {
-                playerData.expireCachedData();
-            });
+        if (this.playerDataRequired) {
+            this.unsubscribeCacheExpiry =
+                clock.subscribe(() => {
+                    playerData.expireCachedData();
+                });
+        }
 
         void this.initialisePlayerData(generation);
-       
+
         logger.info("Application initialisation complete.");
     }
 
@@ -147,7 +153,9 @@ export class Application {
             );
         }
 
-        playerRefreshScheduler.stop();
+        if (this.playerDataRequired) {
+            playerRefreshScheduler.stop();
+        }
 
         this.startupGeneration++;
 
@@ -157,7 +165,7 @@ export class Application {
 
         this.unsubscribeCacheConsent?.();
         this.unsubscribeCacheConsent = null;
-        
+
         this.unsubscribeCacheExpiry?.();
         this.unsubscribeCacheExpiry = null;
 
@@ -187,52 +195,60 @@ export class Application {
     }
 
     private async initialisePlayerData(
-    generation: number
-): Promise<void> {
-    const isCurrent = () => (
-        this.initialised &&
-        generation === this.startupGeneration
-    );
+        generation: number
+    ): Promise<void> {
+        const isCurrent = () => (
+            this.initialised &&
+            generation === this.startupGeneration
+        );
 
-    try {
-        await synchroniseAutomaticRetrieval();
+        try {
+            await synchroniseAutomaticRetrieval();
 
-        if (!isCurrent()) {
+            if (!isCurrent()) {
+                return;
+            }
+
+            await synchronisePlayerCacheConsent();
+
+            if (!isCurrent()) {
+                return;
+            }
+
+            if (!this.playerDataRequired) {
+                // Retain existing local cache maintenance,
+                // without restoring player data into the application.
+                await playerCache.load();
+
+                return;
+            }
+
+            const key = apiKeyService.getKey();
+            const revision = apiKeyService.getRevision();
+
+            await playerData.restore(
+                () => playerCache.load(),
+                false,
+                cached => (
+                    isCurrent() &&
+                    key !== null &&
+                    key === apiKeyService.getKey() &&
+                    revision === apiKeyService.getRevision() &&
+                    getCurrentPlayerCacheConsentGrantId(
+                        cached.snapshot.credentialFingerprint
+                    ) === cached.snapshot.consentGrantId
+                )
+            );
+        } catch {
+            logger.warn(
+                "Unable to restore cached player data."
+            );
+        }
+
+        if (!isCurrent() || !this.playerDataRequired) {
             return;
         }
 
-        await synchronisePlayerCacheConsent();
-
-        if (!isCurrent()) {
-            return;
-        }
-
-        const key = apiKeyService.getKey();
-        const revision = apiKeyService.getRevision();
-
-        await playerData.restore(
-            () => playerCache.load(),
-            false,
-            cached => (
-                isCurrent() &&
-                key !== null &&
-                key === apiKeyService.getKey() &&
-                revision === apiKeyService.getRevision() &&
-                getCurrentPlayerCacheConsentGrantId(
-                    cached.snapshot.credentialFingerprint
-                ) === cached.snapshot.consentGrantId
-            )
-        );
-    } catch {
-        logger.warn(
-            "Unable to restore cached player data."
-        );
+        playerRefreshScheduler.start();
     }
-
-    if (!isCurrent()) {
-        return;
-    }
-
-    playerRefreshScheduler.start();
-}
 }

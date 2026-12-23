@@ -4,6 +4,7 @@ import { tornApi } from "../../core/api/api";
 import { ApiError } from "../../core/api/api-error";
 import { createAutomaticRetrievalSettings } from "../components/automatic-retrieval-settings";
 import { createPlayerCacheSettings } from "../components/player-cache-settings";
+import { hasPlayerDataModules } from "../../core/module-requirements";
 
 export const settingsTool: CompanionTool = {
     id: "settings",
@@ -304,6 +305,18 @@ export const settingsTool: CompanionTool = {
         });
 
         updateStatus();
+        if (!hasPlayerDataModules()) {
+            const notice = document.createElement("p");
+
+            notice.className = "tc-warning";
+            notice.textContent = 
+            "This build contains no live player-data modules." +
+            "Automatic player retrieval and snapshot restoration " +
+            "are inactive. Saved preference apply only to builds " +
+            "containing compatible modules.";
+
+            container.appendChild(notice);
+        }
         container.appendChild(createAutomaticRetrievalSettings());
         container.appendChild(createPlayerCacheSettings());
         return container;

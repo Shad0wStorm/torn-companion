@@ -1,0 +1,6 @@
+{
+    "modules": [
+        "player-dashboard",
+        "chain-calculator"
+    ]
+}
