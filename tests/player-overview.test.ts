@@ -521,3 +521,129 @@ describe("Player Overview", () => {
             .toBe("87 / 100");
     });
 });
+
+describe("Compact player overview presentation", () => {
+    it("renders all four resources in compact mode", async () => {
+        const { resources } = setup();
+
+        await playerData.refresh();
+
+        const headings =
+            resources.querySelectorAll(
+                ".tc-resource-heading"
+            );
+
+        expect(headings).toHaveLength(4);
+
+        for (const heading of headings) {
+            expect(heading.textContent)
+                .toMatch(/\(\d+(?:\.\d+)?%\)/);
+        }
+
+        expect(resources.textContent)
+            .not.toContain("% full");
+    });
+
+    it("displays the energy percentage inline", async () => {
+        const { resources } = setup();
+
+        await playerData.refresh();
+
+        expect(resources.textContent)
+            .toContain("85 / 150 (56.7%)");
+    });
+
+    it("preserves the detailed dashboard presentation", async () => {
+        const { resources } = setup();
+
+        const dashboard =
+            playerDashboardTool.render();
+
+        elements.push(dashboard);
+
+        await playerData.refresh();
+
+        expect(resources.textContent)
+            .toContain("85 / 150 (56.7%)");
+
+        expect(dashboard.textContent)
+            .toContain("56.7% full");
+
+        expect(dashboard.textContent)
+            .not.toContain("85 / 150 (56.7%)");
+    });
+
+    it("provides an accessible refresh control", () => {
+        const { refreshButton } = setup();
+
+        expect(refreshButton.getAttribute(
+            "aria-label"
+        )).toBe("Refresh player data");
+
+        expect(refreshButton.title)
+            .toBe("Refresh player data");
+    });
+
+    it("places the refresh control in the overview header", () => {
+        const { refreshButton } = setup();
+
+        expect(
+            refreshButton.closest(
+                ".tc-overview-header"
+            )
+        ).not.toBeNull();
+    });
+
+    it("preserves refresh accessibility while loading", async () => {
+        const { refreshButton } = setup();
+
+        const request = playerData.refresh();
+
+        expect(refreshButton.disabled)
+            .toBe(true);
+
+        expect(refreshButton.getAttribute(
+            "aria-label"
+        )).toBe("Refresh player data");
+
+        await request;
+
+        expect(refreshButton.disabled)
+            .toBe(false);
+
+        expect(refreshButton.getAttribute(
+            "aria-label"
+        )).toBe("Refresh player data");
+    });
+
+    it("retains the compact presentation following another refresh", async () => {
+        const { resources } = setup();
+
+        await playerData.refresh();
+
+        source.getPlayerBars
+            .mockResolvedValueOnce({
+                ...barsSnapshot,
+
+                bars: {
+                    ...barsSnapshot.bars,
+
+                    energy: {
+                        current: 90,
+                        maximum: 150
+                    }
+                }
+            });
+
+        await playerData.refresh();
+
+        expect(resources.textContent)
+            .toContain("90 / 150 (60.0%)");
+
+        expect(resources.textContent)
+            .not.toContain("85 / 150 (56.7%)");
+
+        expect(resources.textContent)
+            .not.toContain("% full");
+    });
+});
