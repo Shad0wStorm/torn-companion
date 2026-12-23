@@ -1,6 +1,7 @@
 import type { CompanionModule } from "../../types/modules";
 
 import { playerDashboardTool } from "../../ui/tools/player-dashboard-tool";
+import { createPlayerOverview } from "../../ui/components/player-overview";
 
 export const playerDashboardModule: CompanionModule = {
     id: "player-dashboard",
@@ -9,5 +10,6 @@ export const playerDashboardModule: CompanionModule = {
     tools: [
         playerDashboardTool
     ],
-    requiresPlayerData: true
+    requiresPlayerData: true,
+    renderHome: createPlayerOverview
 };

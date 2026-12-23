@@ -1,9 +1,8 @@
-import { getTools, getToolById } from "../../core/tool-registry";
+import { getModules, getTools, getToolById } from "../../core/tool-registry";
 import { injectCompanionStyles, removeCompanionStyles } from "../styles/companion-styles";
 import { getPanelSettings, savePanelSettings } from "../../core/storage/settings";
 import { ToolViewCache } from "../../core/tool-view-cache";
 import { apiKeyService } from "../../core/api/credentials";
-import { createPlayerOverview } from "./player-overview";
 import { disposeComponent } from "./component-lifecycle";
 import { createApiConnectionIndicator } from "./api-connection-indicator";
 
@@ -58,7 +57,10 @@ export function createCompanionPanel(): void {
     )!;
 
     const toolViews = new ToolViewCache();
-    const playerOverview = createPlayerOverview();
+    const homeViews = getModules().flatMap(module =>
+        module.renderHome ? [module.renderHome()] : []
+    );
+
     const connectionIndicator = createApiConnectionIndicator();
 
     content.before(connectionIndicator);
@@ -81,7 +83,7 @@ export function createCompanionPanel(): void {
         savePanelSettings(settings);
 
         content.replaceChildren();
-        content.appendChild(playerOverview);
+        content.append(...homeViews);
 
         const heading = document.createElement("h3");
         heading.textContent = "Quick Tools";
@@ -218,8 +220,10 @@ export function createCompanionPanel(): void {
 
         toolViews.clear();
         
-        disposeComponent(playerOverview);
-        playerOverview.remove();
+        for (const view of homeViews) {
+            disposeComponent(view);
+            view.remove();
+        }
 
         disposeComponent(connectionIndicator);
         connectionIndicator.remove();

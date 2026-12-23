@@ -6,4 +6,5 @@ export interface CompanionModule {
     readonly description: string;
     readonly tools: readonly CompanionTool[];
     readonly requiresPlayerData: boolean;
+    readonly renderHome?: () => HTMLElement;
 }

@@ -62,4 +62,13 @@ describe("Module Registry", () => {
     it("returns a separate module collection", () => {
         expect(getModules()).not.toBe(getModules());
     });
+
+    it("registers the player overview through its module", () => {
+        const dashboard = getModules().find(
+            module => module.id === "player-dashboard"
+        );
+
+        expect(typeof dashboard?.renderHome)
+            .toBe("function");
+    });
 });

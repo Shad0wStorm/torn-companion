@@ -5,14 +5,18 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build:full": "npm run build",
+    "build:lite": "tsc --noEmit && vite build --mode lite",
+    "build:custom": "tsc --noEmit && vite build --mode custom",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:build-profiles": "node scripts/verify-build-profiles.cjs"
   },
   "keywords": [],
-  "type": "commonjs",
+  "type": "module",
   "devDependencies": {
     "@types/tampermonkey": "^5.5.0",
     "jsdom": "^31.0.1",
