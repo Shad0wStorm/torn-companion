@@ -15,7 +15,19 @@ export function createPlayerOverview(): HTMLElement {
     container.className = "tc-player-overview";
 
     container.innerHTML = `
-        <h3>Player Overview</h3>
+        <div class="tc-overview-header">
+            <h3>Player Overview</h3>
+
+            <button
+                type="button"
+                class="tc-overview-refresh"
+                data-action="refresh-overview"
+                aria-label="Refresh player data"
+                title="Refresh player data"
+            >
+                ↻
+            </button>
+        </div>
 
         <div
             data-overview-status
@@ -50,14 +62,6 @@ export function createPlayerOverview(): HTMLElement {
             class="tc-last-updated"
             data-overview-updated
         ></p>
-
-        <button
-            type="button"
-            class="tc-full-width"
-            data-action="refresh-overview"
-        >
-            Refresh player data
-        </button>
     `;
 
     const status =
@@ -117,7 +121,7 @@ export function createPlayerOverview(): HTMLElement {
             resources.childElementCount > 0
         ) {
             refreshButton.disabled = true;
-            refreshButton.textContent = "Updating...";
+            refreshButton.textContent = "...";
 
             status.textContent = "Updating player information...";
             status.className = "tc-warning";
@@ -142,8 +146,8 @@ export function createPlayerOverview(): HTMLElement {
 
         refreshButton.textContent =
             state.status === "loading"
-                ? "Loading..."
-                : "Refresh player data";
+                ? "..."
+                : "↻";
 
         if (state.status === "idle") {
             status.textContent =
@@ -187,28 +191,32 @@ export function createPlayerOverview(): HTMLElement {
                     "Energy",
                     bars.energy,
                     "energy",
-                    fetchedAt
+                    fetchedAt,
+                    true
                 ),
 
                 createResourceBar(
                     "Nerve",
                     bars.nerve,
                     "nerve",
-                    fetchedAt
+                    fetchedAt,
+                    true
                 ),
 
                 createResourceBar(
                     "Happy",
                     bars.happy,
                     "happy",
-                    fetchedAt
+                    fetchedAt,
+                    true
                 ),
 
                 createResourceBar(
                     "Life",
                     bars.life,
                     "life",
-                    fetchedAt
+                    fetchedAt,
+                    true
                 )
             );
         }
@@ -256,7 +264,7 @@ export function createPlayerOverview(): HTMLElement {
 
             status.className = "tc-warning";
 
-            refreshButton.textContent = "Updating...";
+            refreshButton.textContent = "...";
         } else if (
             state.status === "partial" ||
             state.status === "error"

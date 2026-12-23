@@ -5,6 +5,7 @@ import { ToolViewCache } from "../../core/tool-view-cache";
 import { apiKeyService } from "../../core/api/credentials";
 import { createPlayerOverview } from "./player-overview";
 import { disposeComponent } from "./component-lifecycle";
+import { createApiConnectionIndicator } from "./api-connection-indicator";
 
 const PANEL_ID = "torn-companion-panel";
 
@@ -24,15 +25,16 @@ export function createCompanionPanel(): void {
 
     panel.innerHTML = `
         <div class="tc-header">
-            <strong>TORN COMPANION</strong>
+            <strong data-panel-title>TORN COMPANION</strong>
 
             <button
                 type="button"
                 data-action="toggle"
                 aria-expanded="true"
                 aria-controls="tc-panel-content"
+                aria-label="Minimise Torn Companion"
             >
-                Minimise
+                -
             </button>
         </div>
 
@@ -51,8 +53,15 @@ export function createCompanionPanel(): void {
         `[data-action="toggle"]`
     )!;
 
+    const panelTitle = panel.querySelector<HTMLElement>(
+        "[data-panel-title]"
+    )!;
+
     const toolViews = new ToolViewCache();
     const playerOverview = createPlayerOverview();
+    const connectionIndicator = createApiConnectionIndicator();
+
+    content.before(connectionIndicator);
 
     const settings = getPanelSettings();
 
@@ -76,18 +85,20 @@ export function createCompanionPanel(): void {
 
         const heading = document.createElement("h3");
         heading.textContent = "Quick Tools";
+        heading.className = "tc-tools-heading";
 
-        const description = document.createElement("p");
-        description.textContent =
-            "Choose a tool to get started.";
+        const toolGrid = document.createElement("div");
 
-        content.append(heading, description);
+        toolGrid.className = "tc-tool-grid";
+
+        content.append(heading, toolGrid);
 
         for (const tool of getTools()) {
             const button = document.createElement("button");
 
             button.type = "button";
             button.className = "tc-tool-card";
+            button.title = tool.description;
 
             const icon = document.createElement("span");
 
@@ -112,7 +123,7 @@ export function createCompanionPanel(): void {
                 showTool(tool.id);
             });
 
-            content.appendChild(button);
+            toolGrid.appendChild(button);
         }
 
         content.appendChild(createFooter());
@@ -149,15 +160,30 @@ export function createCompanionPanel(): void {
     }
 
     function updatePanelVisibility(): void {
-        content.hidden = settings.minimised;
+        const minimised = settings.minimised;
 
-        toggle.textContent = settings.minimised
-            ? "Expand"
-            : "Minimise";
+        content.hidden = minimised;
+
+        panel.classList.toggle(
+            "tc-minimised",
+            minimised
+        );
+
+        panelTitle.textContent = minimised ? "COMPANION" : "TORN COMPANION";
+
+        toggle.textContent = minimised ? "^" : "-";
+
+        const action = minimised ? "Expand Torn Companion" : "Minimise Torn Companion";
+
+        toggle.title = action;
 
         toggle.setAttribute(
+            "aria-label",
+            action
+        );
+        toggle.setAttribute(
             "aria-expanded",
-            String(!settings.minimised)
+            String(!minimised)
         );
     }
 
@@ -189,9 +215,14 @@ export function createCompanionPanel(): void {
 
     cleanupPanel = () => {
         unsubscribeCredentials();
+
         toolViews.clear();
+        
         disposeComponent(playerOverview);
         playerOverview.remove();
+
+        disposeComponent(connectionIndicator);
+        connectionIndicator.remove();
     };
 
     document.body.appendChild(panel);

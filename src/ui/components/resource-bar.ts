@@ -13,7 +13,8 @@ export function createResourceBar(
     name: string,
     resource: PlayerResource,
     colour: ResourceColour,
-    fetchedAt?: number
+    fetchedAt?: number,
+    compact = false
 ): HTMLElement {
     const result =
         calculateResourceProgress(resource);
@@ -39,6 +40,11 @@ export function createResourceBar(
     value.textContent =
         `${formatNumber(result.current)} / ` +
         `${formatNumber(result.maximum)}`;
+
+    if (compact) {
+        value.textContent +=
+            ` (${formatPercentage(result.percentage)})`;
+    }
 
     heading.append(label, value);
 
@@ -100,9 +106,15 @@ export function createResourceBar(
 
     container.append(
         heading,
-        track,
-        details
+        track
     );
+
+    if (!compact) {
+        container.appendChild(details);
+    } else if (result.isOverCapacity) {
+        details.textContent = "Over capacity";
+        container.appendChild(details);
+    }
 
     if (fetchedAt !== undefined) {
         container.appendChild(
