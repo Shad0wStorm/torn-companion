@@ -128,7 +128,7 @@ export class Application {
             });
 
         void this.initialisePlayerData(generation);
-
+       
         logger.info("Application initialisation complete.");
     }
 

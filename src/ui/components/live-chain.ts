@@ -1,20 +1,9 @@
-import { playerData } from
-    "../../core/player/player-data";
-
-import { apiKeyService } from
-    "../../core/api/credentials";
-
-import { bindPlayerState } from
-    "./player-state-binding";
-
-import { formatNumber } from
-    "../../utils/formatters";
-
-import { requireElement } from
-    "../../utils/dom";
-
-import type { PlayerDataState } from
-    "../../types/player-state";
+import { playerData } from "../../core/player/player-data";
+import { apiKeyService } from "../../core/api/credentials";
+import { bindPlayerState } from "./player-state-binding";
+import { formatNumber } from "../../utils/formatters";
+import { requireElement } from "../../utils/dom";
+import type { PlayerDataState } from "../../types/player-state";
 
 export function createLiveChain(
     onUseChain: (current: number) => void
@@ -119,7 +108,10 @@ export function createLiveChain(
             return;
         }
 
-        if (state.status === "loading") {
+        if (
+            state.status === "loading" &&
+            !state.chain
+        ) {
             status.textContent =
                 "Retrieving live chain...";
 
@@ -166,25 +158,49 @@ export function createLiveChain(
             state.chain;
 
         value.textContent =
-            `${formatNumber(chain.current)} / ${
-                formatNumber(chain.maximum)
+            `${formatNumber(chain.current)} / ${formatNumber(chain.maximum)
             }`;
 
-        status.textContent =
-            chain.current > 0
-                ? "Live chain retrieved."
-                : "No current chain hits.";
+        if (state.status === "loading") {
+            status.textContent =
+                "Updating live chain...";
 
-        status.className = "tc-positive";
+            status.className = "tc-warning";
+
+            refreshButton.textContent = "Updating...";
+        } else if (
+            state.status === "error" ||
+            state.chainStale === true
+        ) {
+            status.textContent =
+                "Refresh incomplete. Chain may be out of date.";
+
+            status.className = "tc-warning";
+        } else if (state.origin === "cache") {
+            status.textContent =
+                "Cached chain — awaiting live refresh.";
+
+            status.className = "tc-warning";
+        } else {
+            status.textContent =
+                chain.current > 0
+                    ? "Live chain retrieved."
+                    : "No current chain hits.";
+
+            status.className = "tc-positive";
+        }
 
         updated.textContent =
-            `Last updated: ${
-                new Date(fetchedAt)
-                    .toLocaleTimeString()
+            `Last updated: ${new Date(fetchedAt)
+                .toLocaleTimeString()
             }`;
 
         useButton.disabled =
-            chain.current > 100_000;
+            chain.current > 100_000 ||
+            state.status === "loading" ||
+            state.status === "error" ||
+            state.chainStale === true ||
+            state.origin === "cache";
     }
 
     refreshButton.addEventListener(
@@ -205,7 +221,11 @@ export function createLiveChain(
             if (
                 !state.chain ||
                 useButton.disabled ||
-                state.status === "loading"
+                state.status === "loading" ||
+                state.status === "error" ||
+                state.chainStale === true ||
+                state.origin === "cache" ||
+                state.chain.chain.current > 100_000
             ) {
                 return;
             }
@@ -214,9 +234,9 @@ export function createLiveChain(
                 if (
                     !renderedKey ||
                     renderedKey !==
-                        apiKeyService.getKey() ||
+                    apiKeyService.getKey() ||
                     renderedRevision !==
-                        apiKeyService.getRevision()
+                    apiKeyService.getRevision()
                 ) {
                     playerData.clear();
 

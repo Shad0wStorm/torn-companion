@@ -599,3 +599,144 @@ describe("PlayerDataService request authorisation", () => {
             .toBe("idle");
     });
 });
+
+describe("PlayerDataService non-destructive refresh", () => {
+    it("retains existing snapshots during refresh", async () => {
+        const { service, bars, chain } = setup();
+
+        await service.refresh();
+
+        const pending = service.refresh();
+
+        expect(service.getState()).toMatchObject({
+            status: "loading",
+            bars,
+            chain,
+            origin: "live"
+        });
+
+        await pending;
+    });
+
+    it("preserves timestamps during refresh", async () => {
+        const { service } = setup();
+
+        await service.refresh();
+
+        const previous = service.getState();
+
+        const pending = service.refresh();
+
+        expect(service.getState().bars?.fetchedAt)
+            .toBe(previous.bars?.fetchedAt);
+
+        expect(service.getState().chain?.fetchedAt)
+            .toBe(previous.chain?.fetchedAt);
+
+        await pending;
+    });
+
+    it("replaces retained data after successful retrieval", async () => {
+        const { service, source, bars } = setup();
+
+        await service.refresh();
+
+        const replacement = structuredClone(bars);
+
+        replacement.fetchedAt += 30_000;
+        replacement.bars.energy.current = 100;
+
+        source.getPlayerBars
+            .mockResolvedValueOnce(replacement);
+
+        const pending = service.refresh();
+
+        expect(
+            service.getState().bars?.bars.energy.current
+        ).toBe(85);
+
+        await pending;
+
+        expect(
+            service.getState().bars?.bars.energy.current
+        ).toBe(100);
+
+        expect(service.getState().status)
+            .toBe("ready");
+    });
+
+    it("clears retained data when credentials are invalidated", async () => {
+        const { service } = setup();
+
+        await service.refresh();
+
+        const pending = service.refresh();
+
+        service.clear();
+
+        expect(service.getState().bars)
+            .toBeNull();
+
+        expect(service.getState().chain)
+            .toBeNull();
+
+        await pending;
+
+        expect(service.getState().status)
+            .toBe("idle");
+
+        expect(service.getState().bars)
+            .toBeNull();
+    });
+
+    it("clears retained data when automatic consent is withdrawn", async () => {
+        const { service } = setup();
+
+        await service.refresh();
+
+        let authorised = true;
+
+        const pending = service.refresh({
+            forceRefresh: true,
+            canRequest: () => authorised
+        });
+
+        expect(service.getState().bars)
+            .not.toBeNull();
+
+        authorised = false;
+
+        await pending;
+
+        expect(service.getState().status)
+            .toBe("idle");
+
+        expect(service.getState().bars)
+            .toBeNull();
+
+        expect(service.getState().chain)
+            .toBeNull();
+    });
+
+    it("does not retain failed snapshots after a stop error", async () => {
+        const { service, source } = setup();
+
+        await service.refresh();
+
+        source.getPlayerBars.mockRejectedValueOnce(
+            new ApiError("API unavailable.")
+        );
+
+        source.getPlayerChain.mockRejectedValueOnce(
+            new ApiError("API unavailable.")
+        );
+
+        await service.refresh();
+
+        expect(service.getState()).toMatchObject({
+            status: "error",
+            bars: null,
+            chain: null
+        });
+    });
+});

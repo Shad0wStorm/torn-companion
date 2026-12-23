@@ -29,6 +29,8 @@ export interface PlayerDataState {
     };
 
     origin?: PlayerDataOrigin;
+    barsStale?: boolean;
+    chainStale?: boolean;
 }
 
 export interface PersistentPlayerSnapshot {

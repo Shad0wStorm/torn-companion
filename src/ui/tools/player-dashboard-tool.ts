@@ -1,22 +1,11 @@
-import type { CompanionTool } from
-    "../../types/tools";
-
-import type { PlayerDataState } from
-    "../../types/player-state";
-
-import { playerData } from
-    "../../core/player/player-data";
-
-import { createResourceBar } from
-    "../components/resource-bar";
-
-import { bindPlayerState } from
-    "../components/player-state-binding";
-
-import { requireElement } from
-    "../../utils/dom";
-import { disposeComponent } from
-    "../components/component-lifecycle";
+import type { CompanionTool } from "../../types/tools";
+import type { PlayerDataState } from "../../types/player-state";
+import { playerData } from "../../core/player/player-data";
+import { createResourceBar } from "../components/resource-bar";
+import { bindPlayerState } from "../components/player-state-binding";
+import { requireElement } from "../../utils/dom";
+import { disposeComponent } from "../components/component-lifecycle";
+import { createCachedDataIndicator } from "../components/cached-data-indicator";
 
 export const playerDashboardTool: CompanionTool = {
     id: "player-dashboard",
@@ -92,6 +81,21 @@ export const playerDashboardTool: CompanionTool = {
         function renderState(
             state: PlayerDataState
         ): void {
+            if (
+                state.status === "loading" &&
+                state.bars &&
+                resources.childElementCount > 0
+            ) {
+                refreshButton.disabled = true;
+                refreshButton.textContent = "Updating...";
+
+                status.textContent =
+                    "Updating player data...";
+
+                status.className = "tc-warning";
+
+                return;
+            }
             disposeComponent(resources);
 
             resources.replaceChildren();
@@ -115,7 +119,10 @@ export const playerDashboardTool: CompanionTool = {
                 return;
             }
 
-            if (state.status === "loading") {
+            if (
+                state.status === "loading" &&
+                !state.bars
+            ) {
                 status.textContent =
                     "Retrieving player data...";
 
@@ -136,7 +143,7 @@ export const playerDashboardTool: CompanionTool = {
 
             const { bars, fetchedAt } =
                 state.bars;
-            
+
             resources.replaceChildren(
                 createResourceBar(
                     "Energy",
@@ -167,15 +174,43 @@ export const playerDashboardTool: CompanionTool = {
                 )
             );
 
-            status.textContent =
-                "Player data retrieved successfully.";
+            if (state.origin === "cache") {
+                resources.prepend(
+                    createCachedDataIndicator(state)
+                );
+            }
 
-            status.className = "tc-positive";
+            if (state.status === "loading") {
+                status.textContent =
+                    "Updating player data...";
+
+                status.className = "tc-warning";
+
+                refreshButton.textContent = "Updating...";
+            } else if (
+                state.status === "error" ||
+                state.status === "partial"
+            ) {
+                status.textContent =
+                    `${state.error ?? "Refresh incomplete."} ` +
+                    "Displayed information may be out of date.";
+
+                status.className = "tc-warning";
+            } else {
+                status.textContent =
+                    state.origin === "cache"
+                        ? "Showing cached player data."
+                        : "Player data retrieved successfully.";
+
+                status.className =
+                    state.origin === "cache"
+                        ? "tc-warning"
+                        : "tc-positive";
+            }
 
             lastUpdated.textContent =
-                `Last updated: ${
-                    new Date(fetchedAt)
-                        .toLocaleTimeString()
+                `Last updated: ${new Date(fetchedAt)
+                    .toLocaleTimeString()
                 }`;
         }
 

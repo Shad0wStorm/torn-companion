@@ -10,6 +10,7 @@ import { RequestCoordinator } from "./request-coordinator";
 import { ResponseCache } from "./cache/response-cache";
 import { CACHE_POLICIES } from "./cache/cache-policies";
 import type { ApiResponseSnapshot, ApiRequestOptions } from "../../types/torn-api";
+import type { ApiConnectionService } from "./api-connection-service";
 
 const BASE_URL = "https://api.torn.com/v2/";
 
@@ -39,7 +40,8 @@ export class TornApiClient {
         private readonly getApiKey: () => string | null,
         private readonly transport: ApiTransport,
         private readonly rateLimiter = new RateLimiter(),
-        private readonly getCredentialRevision: () => number = () => 0
+        private readonly getCredentialRevision: () => number = () => 0,
+        private readonly connection?: ApiConnectionService
     ) { }
 
     private synchroniseCredentialScope(
@@ -167,30 +169,116 @@ export class TornApiClient {
         return data;
     }
 
+    private canReportConnectionOutcome(
+        apiKey: string,
+        credentialRevision: number,
+        canRequest?: () => boolean
+    ): boolean {
+        try {
+            this.assertCredentialsUnchanged(
+                apiKey,
+                credentialRevision
+            );
+
+            this.assertRequestAuthorised(canRequest);
+
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
     private async executeRequest(
         endpoint: string,
         apiKey: string,
         credentialRevision: number,
         canRequest?: () => boolean
     ): Promise<ApiResponseSnapshot> {
-        this.assertRequestAuthorised(canRequest)
+        this.assertRequestAuthorised(canRequest);
+
         this.assertCredentialsUnchanged(
             apiKey,
             credentialRevision
         );
 
         if (!this.rateLimiter.tryAcquire()) {
+            this.connection?.reportLocalRateLimit();
+            
             throw new ApiError(
                 "Companion request limit reached."
             );
         }
 
+        const request =
+            this.connection?.beginRequest();
+
+        try {
+            const snapshot =
+                await this.executeNetworkRequest(
+                    endpoint,
+                    apiKey,
+                    credentialRevision,
+                    canRequest
+                );
+
+            this.assertRequestAuthorised(canRequest);
+
+            this.assertCredentialsUnchanged(
+                apiKey,
+                credentialRevision
+            );
+
+            if (request) {
+                this.connection?.completeRequest(request);
+            }
+
+            return snapshot;
+        } catch (error) {
+            if (request) {
+                if (
+                    this.canReportConnectionOutcome(
+                        apiKey,
+                        credentialRevision,
+                        canRequest
+                    )
+                ) {
+                    this.connection?.failRequest(
+                        request,
+                        error
+                    );
+                } else {
+                    this.connection?.cancelRequest(
+                        request
+                    );
+                }
+            }
+
+            throw error;
+        } finally {
+            if (request) {
+                this.connection?.cancelRequest(request);
+            }
+        }
+    }
+
+    private async executeNetworkRequest(
+        endpoint: string,
+        apiKey: string,
+        credentialRevision: number,
+        canRequest?: () => boolean
+    ): Promise<ApiResponseSnapshot> {
         const url = `${BASE_URL}${endpoint}`;
 
         let response;
 
         try {
             this.assertRequestAuthorised(canRequest);
+
+            this.assertCredentialsUnchanged(
+                apiKey,
+                credentialRevision
+            );
+
             response = await this.transport(
                 url,
                 apiKey

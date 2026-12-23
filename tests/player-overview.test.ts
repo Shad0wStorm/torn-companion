@@ -338,7 +338,7 @@ describe("Player Overview", () => {
         await playerData.refresh();
 
         expect(status.textContent)
-            .toBe("Chain unavailable.");
+            .toBe("Chain unavailable. Displayed information may be out of date.");
 
         expect(resources.textContent)
             .toContain("Energy");
@@ -361,7 +361,7 @@ describe("Player Overview", () => {
         await playerData.refresh();
 
         expect(status.textContent)
-            .toBe("Resources unavailable.");
+            .toBe("Resources unavailable. Displayed information may be out of date.");
 
         expect(resources.children)
             .toHaveLength(0);

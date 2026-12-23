@@ -106,12 +106,6 @@ apiKeyService.subscribe(event => {
 });
 
 automaticRetrieval.subscribe((enabled, origin) => {
-    if (!enabled && origin === "local") {
-        revokePlayerCacheConsent();
-    }
-});
-
-subscribePlayerCacheConsent((enabled, origin) => {
     if (origin === "external") {
         void synchronisePlayerCacheConsent();
         return;
@@ -120,4 +114,10 @@ subscribePlayerCacheConsent((enabled, origin) => {
     if (!enabled) {
         revokePlayerCacheConsent();
     }
-})
+});
+
+subscribePlayerCacheConsent((enabled, origin) => {
+    if (!enabled && origin === "local") {
+        void playerCache.invalidate();
+    }
+});

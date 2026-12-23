@@ -388,4 +388,118 @@ describe("Live Chain", () => {
 
         expect(useButton.disabled).toBe(true);
     });
+
+    it("retains chain information during refresh", () => {
+    const { value, useButton, status } = setup();
+
+    publish(readyState);
+
+    publish({
+        ...readyState,
+        status: "loading"
+    });
+
+    expect(value.textContent)
+        .toBe("87 / 100");
+
+    expect(useButton.disabled)
+        .toBe(true);
+
+    expect(status.textContent)
+        .toBe("Updating live chain...");
+});
+
+it("prevents retained stale chain values being used", () => {
+    const {
+        value,
+        useButton,
+        onUseChain,
+        status
+    } = setup();
+
+    publish({
+        ...readyState,
+        chainStale: true,
+        origin: "live",
+        error: "Temporary API failure."
+    });
+
+    expect(value.textContent)
+        .toBe("87 / 100");
+
+    expect(useButton.disabled)
+        .toBe(true);
+
+    expect(status.textContent)
+        .toContain("Chain may be out of date.");
+
+    useButton.click();
+
+    expect(onUseChain)
+        .not.toHaveBeenCalled();
+});
+
+it("prevents cached chain values being used", () => {
+    const { useButton, onUseChain, status } =
+        setup();
+
+    publish({
+        ...readyState,
+        origin: "cache"
+    });
+
+    expect(useButton.disabled)
+        .toBe(true);
+
+    expect(status.textContent)
+        .toBe("Cached chain — awaiting live refresh.");
+
+    useButton.click();
+
+    expect(onUseChain)
+        .not.toHaveBeenCalled();
+});
+
+it("allows fresh chain data when resource retrieval fails", () => {
+    const { useButton, onUseChain } = setup();
+
+    publish({
+        ...readyState,
+        origin: "live",
+        error: "Resources unavailable."
+    });
+
+    expect(useButton.disabled)
+        .toBe(false);
+
+    useButton.click();
+
+    expect(onUseChain)
+        .toHaveBeenCalledWith(87);
+});
+
+it("re-enables calculator input after successful retrieval", () => {
+    const { useButton, onUseChain } = setup();
+
+    publish({
+        ...readyState,
+        chainStale: true
+    });
+
+    expect(useButton.disabled)
+        .toBe(true);
+
+    publish({
+        ...readyState,
+        origin: "live"
+    });
+
+    expect(useButton.disabled)
+        .toBe(false);
+
+    useButton.click();
+
+    expect(onUseChain)
+        .toHaveBeenCalledWith(87);
+});
 });

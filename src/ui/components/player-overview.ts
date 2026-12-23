@@ -1,26 +1,11 @@
-import { playerData } from
-    "../../core/player/player-data";
-
-import { bindPlayerState } from
-    "./player-state-binding";
-
-import { createResourceBar } from
-    "./resource-bar";
-
-import { calculateChain } from
-    "../../modules/calculators/chain-calculator";
-
-import { formatNumber } from
-    "../../utils/formatters";
-
-import { requireElement } from
-    "../../utils/dom";
-
-import type { PlayerDataState } from
-    "../../types/player-state";
-
+import { playerData } from "../../core/player/player-data";
+import { bindPlayerState } from "./player-state-binding";
+import { createResourceBar } from "./resource-bar";
+import { calculateChain } from "../../modules/calculators/chain-calculator";
+import { formatNumber } from "../../utils/formatters";
+import { requireElement } from "../../utils/dom";
+import type { PlayerDataState } from "../../types/player-state";
 import { disposeComponent } from "./component-lifecycle";
-
 import { createCachedDataIndicator } from "./cached-data-indicator";
 
 export function createPlayerOverview(): HTMLElement {
@@ -126,6 +111,19 @@ export function createPlayerOverview(): HTMLElement {
     function renderState(
         state: PlayerDataState
     ): void {
+        if (
+            state.status === "loading" &&
+            (state.bars || state.chain) &&
+            resources.childElementCount > 0
+        ) {
+            refreshButton.disabled = true;
+            refreshButton.textContent = "Updating...";
+
+            status.textContent = "Updating player information...";
+            status.className = "tc-warning";
+
+            return;
+        }
         disposeComponent(resources);
         resources.replaceChildren();
 
@@ -154,7 +152,11 @@ export function createPlayerOverview(): HTMLElement {
             return;
         }
 
-        if (state.status === "loading") {
+        if (
+            state.status === "loading" &&
+            !state.bars &&
+            !state.chain
+        ) {
             status.textContent =
                 "Retrieving player information...";
 
@@ -163,7 +165,11 @@ export function createPlayerOverview(): HTMLElement {
             return;
         }
 
-        if (state.status === "error") {
+        if (
+            state.status === "error" &&
+            !state.bars &&
+            !state.chain
+        ) {
             status.textContent =
                 state.error ??
                 "Player information unavailable.";
@@ -171,12 +177,6 @@ export function createPlayerOverview(): HTMLElement {
             status.className = "tc-negative";
 
             return;
-        }
-
-        if (state.origin === "cache") {
-            resources.appendChild(
-                createCachedDataIndicator(state)
-            )
         }
 
         if (state.bars) {
@@ -213,14 +213,17 @@ export function createPlayerOverview(): HTMLElement {
             );
         }
 
+        if (state.origin === "cache") {
+            resources.prepend(createCachedDataIndicator(state));
+        }
+
         if (state.chain) {
             const { chain } = state.chain;
 
             chainContainer.hidden = false;
 
             chainValue.textContent =
-                `${formatNumber(chain.current)} / ${
-                    formatNumber(chain.maximum)
+                `${formatNumber(chain.current)} / ${formatNumber(chain.maximum)
                 }`;
 
             if (chain.current === 0) {
@@ -247,16 +250,33 @@ export function createPlayerOverview(): HTMLElement {
             }
         }
 
-        status.textContent =
-            state.status === "partial"
-                ? state.error ??
-                    "Some player information is unavailable."
-                : "Player information retrieved.";
+        if (state.status === "loading") {
+            status.textContent =
+                "Updating player information...";
 
-        status.className =
-            state.status === "partial"
-                ? "tc-warning"
-                : "tc-positive";
+            status.className = "tc-warning";
+
+            refreshButton.textContent = "Updating...";
+        } else if (
+            state.status === "partial" ||
+            state.status === "error"
+        ) {
+            status.textContent =
+                `${state.error ?? "Refresh incomplete."} ` +
+                "Displayed information may be out of date.";
+
+            status.className = "tc-warning";
+        } else {
+            status.textContent =
+                state.origin === "cache"
+                    ? "Showing cached player information."
+                    : "Player information retrieved.";
+
+            status.className =
+                state.origin === "cache"
+                    ? "tc-warning"
+                    : "tc-positive";
+        }
 
         const timestamps = [
             state.bars?.fetchedAt,
@@ -271,9 +291,8 @@ export function createPlayerOverview(): HTMLElement {
                 Math.min(...timestamps);
 
             updated.textContent =
-                `Last updated: ${
-                    new Date(fetchedAt)
-                        .toLocaleTimeString()
+                `Last updated: ${new Date(fetchedAt)
+                    .toLocaleTimeString()
                 }`;
         }
     }

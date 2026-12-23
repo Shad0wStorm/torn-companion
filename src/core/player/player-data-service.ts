@@ -275,10 +275,10 @@ export class PlayerDataService {
         this.pendingAutomatic = options.canRequest !== undefined;
 
         this.updateState({
+            ...this.state,
             status: "loading",
-            bars: null,
-            chain: null,
-            error: null
+            error: null,
+            failure: undefined
         });
 
         return request;
@@ -354,6 +354,18 @@ export class PlayerDataService {
 
         const reason = selectedFailure?.reason;
 
+        const previousBars = 
+            this.state.origin === "live" ? this.state.bars : null;
+        const previousChain = 
+            this.state.origin === "live" ? this.state.chain : null;
+        
+        const retainPrevious = 
+            selectedFailure !== undefined &&
+            getApiErrorAction(reason) !== "stop";
+            
+        const displayedBars = bars ?? (retainPrevious ? previousBars : null);
+        const displayedChain = chain ?? (retainPrevious ? previousChain : null);
+
         this.updateState({
             status: bars && chain
                 ? "ready"
@@ -361,11 +373,13 @@ export class PlayerDataService {
                     ? "partial"
                     : "error",
 
-            bars,
-            chain,
+            bars: displayedBars,
+            chain: displayedChain,
             error,
 
-            origin: bars || chain ? "live" : undefined,
+            origin: displayedBars || displayedChain ? "live" : undefined,
+            ...(!bars && displayedBars ? { barsStale: true }: {}),
+            ...(!chain && displayedChain ? { chainStale: true }: {}),
 
             failure: selectedFailure
                 ? {
