@@ -1,4 +1,5 @@
 import { ApiError } from "./api-error";
+import { API_POLICIES } from "./api-policies";
 
 export interface TransportResponse {
     status: number;
@@ -38,7 +39,7 @@ export const userscriptTransport: ApiTransport = (
             },
 
             anonymous: true,
-            timeout: 15_000,
+            timeout: API_POLICIES.NETWORK_TIMEOUT_MS,
 
             onload: response => {
                 resolve({

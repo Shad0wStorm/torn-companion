@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { 
+import {
     RateLimiter
 } from "../src/core/api/rate-limiter";
 
@@ -40,7 +40,7 @@ describe("Rate Limiter", () => {
         expect(limiter.tryAcquire()).toBe(true);
 
         now = 60_000;
-        
+
         expect(limiter.tryAcquire()).toBe(true);
     })
 
@@ -98,4 +98,6 @@ describe("Rate Limiter", () => {
 
         expect(limiter.tryAcquire()).toBe(false);
     })
+
+    
 })

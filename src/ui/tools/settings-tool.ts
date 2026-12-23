@@ -2,6 +2,8 @@ import type { CompanionTool } from "../../types/tools";
 import { apiKeyService } from "../../core/api/credentials";
 import { tornApi } from "../../core/api/api";
 import { ApiError } from "../../core/api/api-error";
+import { createAutomaticRetrievalSettings } from "../components/automatic-retrieval-settings";
+import { createPlayerCacheSettings } from "../components/player-cache-settings";
 
 export const settingsTool: CompanionTool = {
     id: "settings",
@@ -9,6 +11,7 @@ export const settingsTool: CompanionTool = {
     description: "Manage your API connection.",
     icon: "⚙️",
     category: "settings",
+    requiresCredentials: true,
 
     render(): HTMLElement {
         const container = document.createElement("div");
@@ -61,7 +64,7 @@ export const settingsTool: CompanionTool = {
                 <tbody>
                     <tr>
                         <th scope="row">Data storage</th>
-                        <td>Local only. API responses are not persisted.</td>
+                        <td>Local only. Player responses are held in memory. With explicit permission, the latest complete player snapshot is also stored in local userscript storage with a five-minute validity period. Expired snapshots are removed during cache maintenance.</td>
                     </tr>
                     <tr>
                         <th scope="row">Data sharing</th>
@@ -69,22 +72,46 @@ export const settingsTool: CompanionTool = {
                     </tr>
                     <tr>
                         <th scope="row">Purpose</th>
-                        <td>Personal gameplay information and planning tools.</td>
+                        <td>Personal gameplay information, resource monitoring, faction chain monitoring and planning tools.</td>
                     </tr>
                     <tr>
                         <th scope="row">Key storage</th>
-                        <td>Local userscript storage. Not shared with third parties.</td>
+                        <td>Stored in local userscript storage and used only for authorised API requests. Credential fingerprints associate storage consent and cached information with the configured API key.</td>
                     </tr>
                     <tr>
                         <th scope="row">Access level</th>
-                        <td>Public Access for connection verification.</td>
+                        <td>Public Access for connection verification. Minimal Access or an appropriate custom key with the required user bars selection for player information.</td>
                     </tr>
+                    <tr>
+    <th scope="row">Access level</th>
+    <td>
+        Public Access for connection verification.
+        Minimal Access or an appropriate custom
+        key for player resource information.
+    </td>
+</tr>
                 </tbody>
             </table>
 
             <p>
-                All API requests are read-only and manually initiated.
-            </p>
+    Persistent player storage is optional and disabled
+    by default. Disabling persistent storage or automatic
+    retrieval requests removal of the stored snapshot.
+    No historical player records are collected.
+</p>
+            <p>
+    All API requests are read-only.
+
+    Player information may be retrieved
+    manually or automatically with your
+    explicit consent.
+
+    Automatic retrieval runs approximately
+    every 30 seconds while Torn is visible,
+    subject to request limits and API availability.
+
+    No gameplay actions are automated.
+</p>
 
             <a
                 href="https://staticfiles.torn.com/api.html"
@@ -115,12 +142,12 @@ export const settingsTool: CompanionTool = {
                 '[data-action="remove-key"]'
             )!;
 
-        const verifyButton = 
+        const verifyButton =
             container.querySelector<HTMLButtonElement>(
                 '[data-action="verify-key"]'
             )!;
 
-        const connectionDetails = 
+        const connectionDetails =
             container.querySelector<HTMLDivElement>(
                 "[data-connection-details]"
             )!;
@@ -277,7 +304,8 @@ export const settingsTool: CompanionTool = {
         });
 
         updateStatus();
-
+        container.appendChild(createAutomaticRetrievalSettings());
+        container.appendChild(createPlayerCacheSettings());
         return container;
     }
 };

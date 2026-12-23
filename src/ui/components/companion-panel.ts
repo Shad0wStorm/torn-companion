@@ -1,19 +1,15 @@
-import {
-    getTools,
-    getToolById
-} from "../../core/tool-registry";
-
-import {
-    injectCompanionStyles,
-    removeCompanionStyles
-} from "../styles/companion-styles";
-
-import {
-    getPanelSettings,
-    savePanelSettings
-} from "../../core/storage/settings";
+import { getTools, getToolById } from "../../core/tool-registry";
+import { injectCompanionStyles, removeCompanionStyles } from "../styles/companion-styles";
+import { getPanelSettings, savePanelSettings } from "../../core/storage/settings";
+import { ToolViewCache } from "../../core/tool-view-cache";
+import { apiKeyService } from "../../core/api/credentials";
+import { createPlayerOverview } from "./player-overview";
+import { disposeComponent } from "./component-lifecycle";
+import { createApiConnectionIndicator } from "./api-connection-indicator";
 
 const PANEL_ID = "torn-companion-panel";
+
+let cleanupPanel: (() => void) | null = null;
 
 export function createCompanionPanel(): void {
     if (document.getElementById(PANEL_ID)) {
@@ -29,15 +25,16 @@ export function createCompanionPanel(): void {
 
     panel.innerHTML = `
         <div class="tc-header">
-            <strong>TORN COMPANION</strong>
+            <strong data-panel-title>TORN COMPANION</strong>
 
             <button
                 type="button"
                 data-action="toggle"
                 aria-expanded="true"
                 aria-controls="tc-panel-content"
+                aria-label="Minimise Torn Companion"
             >
-                Minimise
+                -
             </button>
         </div>
 
@@ -56,7 +53,15 @@ export function createCompanionPanel(): void {
         `[data-action="toggle"]`
     )!;
 
-    const toolViews = new Map<string, HTMLElement>();
+    const panelTitle = panel.querySelector<HTMLElement>(
+        "[data-panel-title]"
+    )!;
+
+    const toolViews = new ToolViewCache();
+    const playerOverview = createPlayerOverview();
+    const connectionIndicator = createApiConnectionIndicator();
+
+    content.before(connectionIndicator);
 
     const settings = getPanelSettings();
 
@@ -76,21 +81,24 @@ export function createCompanionPanel(): void {
         savePanelSettings(settings);
 
         content.replaceChildren();
+        content.appendChild(playerOverview);
 
         const heading = document.createElement("h3");
         heading.textContent = "Quick Tools";
+        heading.className = "tc-tools-heading";
 
-        const description = document.createElement("p");
-        description.textContent =
-            "Choose a tool to get started.";
+        const toolGrid = document.createElement("div");
 
-        content.append(heading, description);
+        toolGrid.className = "tc-tool-grid";
+
+        content.append(heading, toolGrid);
 
         for (const tool of getTools()) {
             const button = document.createElement("button");
 
             button.type = "button";
             button.className = "tc-tool-card";
+            button.title = tool.description;
 
             const icon = document.createElement("span");
 
@@ -115,7 +123,7 @@ export function createCompanionPanel(): void {
                 showTool(tool.id);
             });
 
-            content.appendChild(button);
+            toolGrid.appendChild(button);
         }
 
         content.appendChild(createFooter());
@@ -141,12 +149,7 @@ export function createCompanionPanel(): void {
 
         backButton.addEventListener("click", showHome);
 
-        let view = toolViews.get(id);
-
-        if (!view) {
-            view = tool.render();
-            toolViews.set(id, view);
-        }
+        const view = toolViews.get(tool);
 
         content.append(
             backButton,
@@ -157,15 +160,30 @@ export function createCompanionPanel(): void {
     }
 
     function updatePanelVisibility(): void {
-        content.hidden = settings.minimised;
+        const minimised = settings.minimised;
 
-        toggle.textContent = settings.minimised
-            ? "Expand"
-            : "Minimise";
-        
+        content.hidden = minimised;
+
+        panel.classList.toggle(
+            "tc-minimised",
+            minimised
+        );
+
+        panelTitle.textContent = minimised ? "COMPANION" : "TORN COMPANION";
+
+        toggle.textContent = minimised ? "^" : "-";
+
+        const action = minimised ? "Expand Torn Companion" : "Minimise Torn Companion";
+
+        toggle.title = action;
+
+        toggle.setAttribute(
+            "aria-label",
+            action
+        );
         toggle.setAttribute(
             "aria-expanded",
-            String(!settings.minimised)
+            String(!minimised)
         );
     }
 
@@ -176,6 +194,36 @@ export function createCompanionPanel(): void {
 
         savePanelSettings(settings);
     });
+
+    const unsubscribeCredentials =
+        apiKeyService.subscribe(() => {
+            const activeToolId = settings.activeTool;
+
+            const activeTool = activeToolId
+                ? getToolById(activeToolId)
+                : undefined;
+
+            toolViews.invalidateCredentialViews();
+
+            if (
+                activeToolId &&
+                activeTool?.requiresCredentials
+            ) {
+                showTool(activeToolId);
+            }
+        });
+
+    cleanupPanel = () => {
+        unsubscribeCredentials();
+
+        toolViews.clear();
+        
+        disposeComponent(playerOverview);
+        playerOverview.remove();
+
+        disposeComponent(connectionIndicator);
+        connectionIndicator.remove();
+    };
 
     document.body.appendChild(panel);
 
@@ -189,6 +237,8 @@ export function createCompanionPanel(): void {
 }
 
 export function removeCompanionPanel(): void {
+    cleanupPanel?.();
+    cleanupPanel = null;
     document.getElementById(PANEL_ID)?.remove();
 
     removeCompanionStyles();

@@ -12,5 +12,8 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["tampermonkey"]
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ]
 }

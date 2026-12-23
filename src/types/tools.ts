@@ -9,4 +9,5 @@ export interface CompanionTool {
         |   "utility"
         |   "settings";
     render: () => HTMLElement;
+    requiresCredentials?: boolean;
 }

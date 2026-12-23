@@ -2,8 +2,10 @@ import type { CompanionTool } from "../types/tools";
 import { chainTool } from "../ui/tools/chain-tool";
 import { travelTool } from "../ui/tools/travel-tool";
 import { settingsTool } from "../ui/tools/settings-tool";
+import { playerDashboardTool } from "../ui/tools/player-dashboard-tool";
 
 const tools: CompanionTool[] = [
+    playerDashboardTool,
     chainTool,
     travelTool,
     settingsTool,

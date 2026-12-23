@@ -9,6 +9,7 @@ import {
 import {
     bindPersistentInputs
 } from "../components/persistent-inputs";
+import { createLiveChain } from "../components/live-chain";
 
 export const chainTool: CompanionTool = {
     id: "chain-calculator",
@@ -16,6 +17,7 @@ export const chainTool: CompanionTool = {
     description: "Calculate your next chain milestone.",
     icon: "⚔️",
     category: "calculator",
+    requiresCredentials: true,
 
     render(): HTMLElement {
         const container = document.createElement("div");
@@ -109,6 +111,19 @@ export const chainTool: CompanionTool = {
 
         updateResult();
 
+        const liveChain = createLiveChain(current => {
+            input.value = String(current);
+
+            input.dispatchEvent(
+                new Event("input", {
+                    bubbles: true
+                })
+            );
+        });
+
+
+        container.prepend(liveChain);
+        
         return container;
     }
 };

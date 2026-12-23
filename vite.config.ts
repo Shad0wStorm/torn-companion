@@ -10,6 +10,8 @@ const metadata = `// ==UserScript==
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_removeValueCahngeListener
 // @grant        GM_xmlhttpRequest
 // @connect      api.torn.com
 // @run-at       document-idle
